@@ -24,7 +24,7 @@ export function chartAt(a,i,p,x,z,s,w){
  const beta=Math.atan2(Math.max(0,t-p.end),rad)
  const v=(p.start+Math.min(t,p.end)+beta*p.cap)/p.total
  a[i]=unit(theta/span+.5);a[i+1]=unit(v)
- a[i+2]=w*ramp(.012,.18,v)*(1-ramp(1.79,2.26,Math.abs(theta)))*(1-ramp(1.21,1.5,beta))
+ a[i+2]=w*ramp(.012,.18,v)*(1-ramp(1.79,2.26,Math.abs(theta)))*(1-ramp(1.42,1.55,beta))
 }
 
 // Ray-intersect the same elliptical primitives as the distal SDF in an

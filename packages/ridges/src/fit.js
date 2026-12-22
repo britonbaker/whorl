@@ -43,6 +43,27 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   if(![width,palm].every(v=>v>.25&&v<4)||face.lengthSq()<.9)
     throw RangeError('Check palm normal, rest landmarks and unit scale')
   const profile={...(landmarks.secondThumb?{secondThumb:true}:{}),part,width,palm,size:185*palm,depth:width,wrist:Math.sqrt(width),digits:[],anatomy:{pads:1,knuckles:1}}
+  function padSide(out,from,axis,length){
+    const side=axis.clone().cross(out),q=new Vector3(),ring=[]
+    for(let i=0;i<position.count;i++){
+      if(!include(i))continue
+      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(from)
+      const t=q.dot(axis)
+      if(t<.45*length||t>.95*length)continue
+      const x=q.dot(side),y=q.dot(out)
+      if(Math.hypot(x,y)<16*Math.sqrt(width))ring.push([x,y])
+    }
+    if(ring.length<18)return
+    let best=Infinity,wide=0,turn=0
+    for(let a=-90;a<90;a+=3){
+      const c=Math.cos(a*Math.PI/180),s=Math.sin(a*Math.PI/180);let lo=Infinity,hi=-Infinity
+      for(const [x,y] of ring){const r=x*s+y*c;lo=Math.min(lo,r);hi=Math.max(hi,r)}
+      const w=hi-lo;wide=Math.max(wide,w)
+      if(Math.abs(a)<=36&&w<best){best=w;turn=a}
+    }
+    // A round thumb says nothing; leave it where thumbs usually look.
+    if(best<.94*wide)out.applyAxisAngle(axis,-turn*Math.PI/180)
+  }
   const digits=[],pads=chains.map(([base,pip,dip,end],index)=>{
     const d=!shape.opposed?Math.round(4*index/last):index>last||index===0?0:1+Math.round(3*(index-1)/(last-1))
     const lone=shape.opposed&&!d
@@ -53,6 +74,11 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     let R=shape.radius[d]*Math.sqrt(s)
     const axis=(end??dip).clone().sub(end?dip:pip).normalize()
     const outward=face.clone().projectOnPlane(axis).normalize()
+    // A thumb is turned: its pad looks across the palm at the fingers, not
+    // the way the palm looks. The end of a thumb is flatter from nail to pad
+    // than from side to side, so its thin way through says exactly where.
+    if(lone)padSide(outward.copy(across).multiplyScalar(index>last?-1:1).addScaledVector(face,.15).projectOnPlane(axis).normalize(),
+      dip,axis,end?dip.distanceTo(end):shape.pad[d]*s)
     const lateral=axis.clone().cross(outward)
     // Fit the cross section instead of assuming a long finger is also wide.
     const ring=[],q=new Vector3()
@@ -79,8 +105,21 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     const len=end?Math.max(5,dip.distanceTo(end)-5*R):shape.pad[d]*s
     profile.digits.push(s)
     const b={d,slot,R,len,frames:[{length:shaft},{}]}
+    let p=padShape(b,profile)
+    // A real fingertip may reach further than its joints suggest, and prints
+    // go right over the top to the nail. Measure where this one ends.
+    let top=0
+    for(let i=0;i<position.count;i++){
+      if(!include(i))continue
+      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
+      const t=q.dot(axis)
+      if(t>top&&t<len+16*R&&Math.hypot(q.dot(lateral),q.dot(outward))<5*R)top=t
+    }
+    if(top>len){
+      b.len=clamp(len+top-(p.end+p.cap),.85*len,1.5*len)
+      p=padShape(b,profile)
+    }
     digits.push(b)
-    const p=padShape(b,profile)
     return {slot,d,lone,dip,axis,outward,lateral,chain:[base,pip,dip],line:[base,pip,dip,dip.clone().addScaledVector(axis,p.len)],p}
   })
   const offset=mid.clone().sub(wrist).dot(across)
@@ -158,13 +197,16 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       q.copy(v).sub(dip)
       const t=q.dot(axis),x=q.dot(lateral),y=q.dot(outward)
       const dist=Math.hypot(x,y,Math.max(0,t-p.len))/p.R
-      if(t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||dist>=best||y<-.8)continue
+      if(t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||dist>=best||y<(t>.6*p.len?-5.5:-2.6))continue
       // A finger's pad chart hands over to the palm chart around the middle
       // of the segment, and both are there while it does. The thumb has
       // nothing below it: its ridges sink away toward its base.
-      const mask=(lone?ramp(-.96*p.shaft,-.45*p.shaft,t):ramp(HAND_OVER[2]*p.shaft,HAND_OVER[1]*p.shaft,t))*ramp(-.1,.45,n.dot(outward))*ramp(G.girth[0],G.girth[1],dist)
+      const mask=(lone?ramp(-.96*p.shaft,-.45*p.shaft,t):ramp(HAND_OVER[2]*p.shaft,HAND_OVER[1]*p.shaft,t))*ramp(-.3,.3,n.dot(outward)+(t>0?.8*Math.max(0,n.dot(axis)):0))*ramp(G.girth[0],G.girth[1],dist)
       if(!mask)continue
-      chartAt(uv,0,p,1.56*x/p.R,-1.56*y/p.R,113+t*(t<0?51/p.shaft:31/p.len),mask)
+      // The ridges close over the top of a finger just under the nail, not
+      // at the middle of its end: lean the chart back as it nears the tip.
+      const back=3.6*p.R*ramp(.3*p.len,p.end+.8*p.cap,t)
+      chartAt(uv,0,p,1.56*x/p.R,-1.56*(y+back)/p.R,113+t*(t<0?51/p.shaft:31/p.len),mask)
       sample=[i,slot,...uv];best=dist
     }
     const [pu,pv,m]=onPalm(v,n)
