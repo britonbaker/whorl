@@ -5,6 +5,7 @@ import {grainTile} from './grain.js'
 import {packPalm,palmTile,readLayer} from './pack.js'
 import {printId,parsePrint,SPACINGS,spacingFor} from './print.js'
 import {PARTS,partFor} from './parts.js'
+import {span} from './pads.js'
 export {fitHand,palmCoords,palmPoint,fromTips,detectHand,rigLandmarks,footLandmarks,readLayer,printId,parsePrint,SPACINGS,PARTS,partFor}
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -58,7 +59,15 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
   // runs on up the fingers. Halfway along a finger one hands over to the
   // other, and there both are drawn.
   vec3 onPalm=vRidgeLink+(palm?vRidge.xyz:vec3(0.));
-  vec2 uvD=vRidge.xy/max(vRidge.z,.0001),uvP=onPalm.xy/max(onPalm.z,.0001);
+  vec2 uvD=vRidge.xy/max(vRidge.z,.0001);
+  {
+    // Over the end of a finger, where the chart's columns meet: go by the
+    // flat coordinates centred there, which every triangle can cross.
+    vec2 many=vec2(3.,size.y/size.x*3.*7./8.),in_=uvD*many,at=floor(in_),flat_=vRidgeLink.xy/max(vRidge.z,.0001);
+    float near=palm||vRidgeLink.z>0.||dot(flat_,flat_)<1.e-12?0.:smoothstep(.7,.8,in_.y-at.y);
+    if(near>0.)uvD=mix(uvD,(at+clamp(vec2(atan(flat_.x,flat_.y)/RIDGE_SPAN+.5,1.-length(flat_)),.002,.998))/many,near);
+  }
+  vec2 uvP=onPalm.xy/max(onPalm.z,.0001);
   vec2 sxD=dFdx(uvD)*size,syD=dFdy(uvD)*size,sxP=dFdx(uvP)*size,syP=dFdy(uvP)*size;
   vec2 uv=palm?uvP:uvD,sx=palm?sxP:sxD,sy=palm?syP:syD;
   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
@@ -123,13 +132,15 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     float valley=max(relief.r*layer,clamp(whorlValley,0.,1.));
     float folded=clamp(1.3*valley+smoothstep(0.,.2,valley)*uneven,0.,1.);
     // Where both charts are, each ridge belongs to one of them.
-    float ours=onP<=0.?1.:onD<=0.?0.:smoothstep(-.14,.14,onD-onP+.9*uneven);
+    float ours=onP<=0.?1.:onD<=0.?0.:smoothstep(-.3,.3,onD-onP+1.4*vessels);
+    // Two half covers make a whole one: neither chart's ridges wear thin there.
+    float cover=min(1.,max(0.,onD)+max(0.,onP));
     float crest=.5;
     vec2 climb=vec2(0.);
     vec2 slope=vec2(0.);
     if(onD>0.){
       float row=fract(uvD.y*size.y/(tile*8./7.));
-      float worn=whorlWorn(folded,onD,uneven);
+      float worn=whorlWorn(folded,cover,uneven);
       slope=(texel.ba*255.-128.)/127.;
       slope*=abs(slope)*.11;
       float stand=ours*whorlStand(worn,texel.r)*patchy*mix(.6,1.,smoothstep(.36,.6,row))*fadeD;
@@ -138,7 +149,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       climb+=vec2(dot(slope,sxD),dot(slope,syD));
     }
     if(onP>0.){
-      float worn=whorlWorn(folded,onP,uneven),share=1.-ours;
+      float worn=whorlWorn(folded,cover,uneven),share=1.-ours;
       // Palm ridges come from a coarse phase grid, so they stay sharp at
       // any zoom. The atlas tile holds only another layer's relief.
       vec2 cells=vec2(textureSize(ridgePalm,0))-1.;
@@ -215,6 +226,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
 // and its gradient per cell. Near a ridge ending the four nearest cells are
 // blended so the ridge tapers. See findTrouble in pads.js.
 const declarations=`
+#define RIDGE_SPAN ${span.toFixed(4)}
 uniform sampler2D ridgeAtlas,ridgeCells;
 uniform highp sampler2D ridgePalm;
 uniform float ridgeMM,ridgeScale,ridgeFinish,ridgeSmooth;
@@ -374,7 +386,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   // Hand or foot: read it from the landmarks unless the caller says.
   part??=partFor(marks)
   const easy=PARTS[part]?.rest,sink=PARTS[part]?.taper,growth={value:1}
-  const {samples,links,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
+  const {samples,links,tips,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
   // A named spacing becomes a number here, so the print ID records it.
   ridgeSpacing=spacingFor(ridgeSpacing,Math.sqrt(profile.width*profile.palm))
   Object.assign(profile,{patterns,ridgeSpacing,printSeed})
@@ -404,6 +416,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   // The palm chart where it runs under a finger's own.
   const link=new BufferAttribute(new Float32Array(chart.count*3),3)
   for(const [i,u,v,w] of links)link.setXYZ(i,(2+u)/3*w,(1+v*560/640)/rows*w,w)
+  for(const [i,x,y] of tips)link.setXYZ(i,x,y,0)
   g.setAttribute('ridgeLink',link);g.setAttribute('ridgeChart',chart);g.setAttribute('ridgeCoverage',coverage)
   // Three.js keeps one program, and the uniforms compiled with it, per
   // key on each material. Count binds so a second bind on the same

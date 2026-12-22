@@ -7,8 +7,8 @@ const normalFor=(wrist,tips,side)=>tips[2].clone().sub(wrist)
 // Six points on an open hand are enough for a starting fit, even on a
 // triangulated scan. Override the inferred palm direction on mirrored meshes.
 export function fromTips({wrist,tips,normal,secondThumb=false},side='right'){
-  if(!tips||tips.length<(secondThumb?6:5)||tips.length>8||!wrist)
-    throw Error('Supply wrist and five to eight tips in order, starting with the primary thumb')
+  if(!tips||tips.length<(secondThumb?4:3)||tips.length>8||!wrist)
+    throw Error('Supply wrist and three to eight tips in order, starting with the primary thumb')
   const last=tips.length-1-Number(secondThumb)
   wrist=point(wrist);tips=tips.map(point)
   const face=normal?point(normal).normalize():normalFor(wrist,[tips[0],tips[1],tips[2],tips[3],tips[last]],side)

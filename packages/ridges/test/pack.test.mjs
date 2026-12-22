@@ -27,7 +27,7 @@ test('maps are deterministic and differ between hands',()=>{
   assert.deepEqual(right.info.map(i=>i.family),['loop','loop','whorl','arch','loop'])
   assert.deepEqual(right.info.map(i=>i.signature),SNAPSHOT)
 })
-const SNAPSHOT=['f65935f3','3e423467','40d153a6','a6982481','83b4fd70']
+const SNAPSHOT=['ea72bdd0','5874acbe','9eed571c','f3cd4c24','a740bc5']
 
 test('every digit carries ridge slopes at the expected pitch',()=>{
   const tile=right.width/3,th=tile*8/7

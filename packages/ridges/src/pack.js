@@ -71,5 +71,5 @@ export function prepare(field){
     packed[4*i+3]=encode(.5*(h[i+width]-h[i-width]))
   }
   packPalm(packed,width,palmLayer)
-  return {width,height,packed,palm:palmField(side,profile),info}
+  return {width,height,packed,palm:palmField(side,profile,map.userData.fields),info}
 }

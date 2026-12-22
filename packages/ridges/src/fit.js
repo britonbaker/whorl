@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {padShape,chartAt} from './pads.js'
+import {padShape,chartAt,span,PALM_CELLS} from './pads.js'
 import {ramp} from './volume.js'
 import {partNamed} from './parts.js'
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
@@ -19,7 +19,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   const wrist=scale(landmarks.wrist),face=point(landmarks.normal).normalize()
   const chains=landmarks.fingers.map(f=>f.map(scale))
   const last=chains.length-1-Number(!!landmarks.secondThumb)
-  if(last<4||chains.length>8)throw RangeError('Expected four to seven fingers plus the primary thumb')
+  if(last<2||chains.length>8)throw RangeError('Expected two to seven fingers plus the primary thumb')
   // A thumb stands apart and is left out of the span. Toes are all in a row.
   const first=shape.opposed?1:0,G=shape.region
   const across=chains[last][0].clone().sub(chains[first][0]).projectOnPlane(face)
@@ -140,7 +140,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     }
     return best
   }
-  const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],links=[],skin=[]
+  const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],links=[],tips=[],skin=[],both=new Map()
   // How much of the palm chart lies on a point: [u, v, weight]. `down` is
   // where, in segments below the last joint, a finger's part of it starts
   // and where it is whole.
@@ -190,7 +190,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       const r=far-7.5*pad.p.R+6*(1-(far>1e-6?n.dot(away)/far:1))
       if(r<nearest){nearest=r;owner=pad}
     }
-    let best=Infinity,sample
+    let best=Infinity,sample,past=0
     for(const pad of pads){
       if(pad!==owner)continue
       const {slot,lone,dip,axis,outward,lateral,p}=pad
@@ -207,11 +207,15 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       // at the middle of its end: lean the chart back as it nears the tip.
       const back=3.6*p.R*ramp(.3*p.len,p.end+.8*p.cap,t)
       chartAt(uv,0,p,1.56*x/p.R,-1.56*(y+back)/p.R,113+t*(t<0?51/p.shaft:31/p.len),mask)
-      sample=[i,slot,...uv];best=dist
+      sample=[i,slot,...uv];best=dist;past=t
     }
     const [pu,pv,m]=onPalm(v,n)
     if(!sample&&m)sample=[i,5,pu,pv,m]
-    else if(sample&&!owner.lone&&m)links.push([i,pu,pv,m])
+    else if(sample&&!owner.lone&&m){links.push([i,pu,pv,m]);both.set(i,[sample[1],sample[2],sample[3],pu,pv])}
+    // All of a pad chart's columns meet at one point on the end of the
+    // finger. There a triangle cannot run between its corners' chart
+    // coordinates, so it gets flat ones, centred on that point, as well.
+    if(sample&&sample[1]!==5&&past>0){const a=(sample[2]-.5)*span,r=1-sample[3];tips.push([i,r*Math.sin(a)*sample[4],r*Math.cos(a)*sample[4]])}
     if(sample)samples.push(sample)
     // The print chart stops at the pad. Continue the tissue around the
     // dorsal side and the proximal phalanges without painting them.
@@ -222,12 +226,29 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       *ramp(S[6],S[7],Math.abs(q.dot(face))/width)
     if(sample||edge>0)skin.push(sample?[...sample.slice(0,4),Math.max(sample[4],edge)]:[i,n.dot(face)>0?0:-1,.5,.5,edge])
   }
+  // Where a finger's own chart and the palm's lie on the same skin, say
+  // which point of the one is which of the other, at every cell of the
+  // palm's ridge grid, so the palm can carry the finger's ridges on.
+  const [X0,Y0,X1]=shape.box,cell=100/PALM_CELLS,cols=Math.round((X1-X0)/cell)+1,join=new Map()
+  const index=geometry.index,corners=index?index.count:position.count
+  for(let t=0;t<corners;t+=3){
+    const c=[0,1,2].map(j=>both.get(index?index.getX(t+j):t+j))
+    if(!c[0]||!c[1]||!c[2]||c[0][0]!==c[1][0]||c[0][0]!==c[2][0])continue
+    const g=c.map(p=>[(p[3]*100-50-X0)/cell,(p[4]*100-10-Y0)/cell]),area=(g[1][0]-g[0][0])*(g[2][1]-g[0][1])-(g[2][0]-g[0][0])*(g[1][1]-g[0][1])
+    if(Math.abs(area)<1e-9)continue
+    for(let y=Math.ceil(Math.min(g[0][1],g[1][1],g[2][1]));y<=Math.max(g[0][1],g[1][1],g[2][1]);y++)for(let x=Math.ceil(Math.min(g[0][0],g[1][0],g[2][0]));x<=Math.max(g[0][0],g[1][0],g[2][0]);x++){
+      const w1=((x-g[0][0])*(g[2][1]-g[0][1])-(g[2][0]-g[0][0])*(y-g[0][1]))/area,w2=((g[1][0]-g[0][0])*(y-g[0][1])-(x-g[0][0])*(g[1][1]-g[0][1]))/area,w0=1-w1-w2
+      if(w0<-1e-6||w1<-1e-6||w2<-1e-6||x<1||x>=cols-1||y<1)continue
+      const k=y*cols+x;join.set(k,[k,c[0][0],w0*c[0][1]+w1*c[1][1]+w2*c[2][1],w0*c[0][2]+w1*c[1][2]+w2*c[2][2]])
+    }
+  }
+  profile.join=[...join.values()]
   if(!samples.length)throw Error('No palm-facing vertices. Check landmarks and palm normal.')
   // The palm chart, in mesh-local units, for layers that share this fit.
   const back=v=>v.clone().multiplyScalar(unitsPerMM).toArray()
   const frame={wrist:back(wrist),across:across.toArray(),forward:forward.toArray(),normal:face.toArray(),
     width,length:palm,offset}
-  return {samples,links,profile,digits,skin,frame}
+  return {samples,links,tips,profile,digits,skin,frame}
 }
 
 // The palm chart is a canonical 100 by 100 palm. X runs across the hand,

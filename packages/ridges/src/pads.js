@@ -7,7 +7,8 @@ import {partNamed} from './parts.js'
 // straightened distal pad, its flanks, cap and part of the adjoining shaft.
 // A pose moves the tissue with its print. Only a change of fit regrows it.
 const W=113,H=129,N=W*H,TAU=2*Math.PI
-const span=4.66,limit=1.51
+export const span=4.66
+const limit=1.56
 export function padShape(b,profile){
  const {R,len,d}=b,pads=profile.anatomy.pads
  const part=partNamed(profile.part)
@@ -24,7 +25,7 @@ export function chartAt(a,i,p,x,z,s,w){
  const beta=Math.atan2(Math.max(0,t-p.end),rad)
  const v=(p.start+Math.min(t,p.end)+beta*p.cap)/p.total
  a[i]=unit(theta/span+.5);a[i+1]=unit(v)
- a[i+2]=w*ramp(.012,.18,v)*(1-ramp(1.79,2.26,Math.abs(theta)))*(1-ramp(1.42,1.55,beta))
+ a[i+2]=w*ramp(.012,.18,v)*(1-ramp(1.79+.3*ramp(.8,1.4,beta),2.26,Math.abs(theta)))
 }
 
 // Ray-intersect the same elliptical primitives as the distal SDF in an
@@ -361,13 +362,22 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch){
    const a=.5*(core-delta)-sign*.38*Math.exp(-.014*(X*X+Y*Y))
    angle=a+.33*Math.sin(2*a)*Math.exp(-.022*(X*X+Y*Y))
   }
+  // Over the end the ridges do not close in rings around the cap's pole.
+  // They run on from side to side, one behind the other, up to the nail:
+  // cut the cap with planes that all hold one line across the finger, at
+  // its back, and each ridge follows the plane it is in.
+  let over=0
+  if(t>p.end){
+   const beta=(t-p.end)/p.cap,theta=span*(i/(W-1)-.5),up=Math.sin(beta),out=Math.cos(beta)*Math.cos(theta)+1.05
+   over=Math.atan2(-up*Math.sin(theta),out*Math.cos(beta)+up*up*Math.cos(theta))
+  }
   const onPad=ramp(-.33*p.len,.33*p.len,t)*(1-ramp(p.end,p.end+p.cap*1.25,t))
   let turn=.072*Math.sin(t*.29+id)+.10*hand+.055*skew
   turn+=.026*Math.sin(.91*x+.37*t+id)+.037*Math.sin(.44*x-.83*t)
   turn+=slope*(1-onPad)
   // Blend in doubled angles to avoid a seam at the branch cut.
   const w=onPad*(1-ramp(p.d===1?10:7,p.d===1?17:15,Math.abs(X)))
-  angle=.5*Math.atan2(w*Math.sin(2*angle),1-w+w*Math.cos(2*angle))+turn
+  angle=.5*Math.atan2(w*Math.sin(2*angle)+(1-w)*Math.sin(2*over),w*Math.cos(2*angle)+(1-w)*Math.cos(2*over))+turn
   // Correlated changes in spacing follow the chart, not individual
   // pixels. Integrate before relaxation to keep bifurcations connected.
   const drift=.041*Math.sin(.53*t+.27*x+id)+.026*Math.sin(.86*x-.32*t+skew)
@@ -415,7 +425,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch){
  for(const value of pixels)hash=Math.imul(hash^value,16777619)
  values.sort((a,b)=>a-b)
  const percentile=f=>+values[Math.floor(f*values.length)].toFixed(4)
- return {pixels,info:{digit:p.d,side:id<5?'left':'right',family:arch?'arch':whorl?'whorl':'loop',
+ return {pixels,field:{cells,ends},info:{digit:p.d,side:id<5?'left':'right',family:arch?'arch':whorl?'whorl':'loop',
   pitch,pores,p10:percentile(.1),median:percentile(.5),p90:percentile(.9),signature:(hash>>>0).toString(16)}}
 }
 export function atlas(resolution=1,rows=2){
@@ -447,7 +457,7 @@ export function grow(texture,field){
  const spacing=field.profile.ridgeSpacing??1,identity=field.profile.printSeed??0
  if(!Number.isFinite(spacing)||spacing<.7||spacing>2.5)throw RangeError('Ridge spacing must be 0.7 to 2.5')
  if(!Number.isInteger(identity)||identity<0||identity>9999)throw RangeError('Print seed must be 0 to 9999')
- const info=[],keys=texture.userData.keys??=[],dst=texture.image.data
+ const info=[],keys=texture.userData.keys??=[],fields=texture.userData.fields={},dst=texture.image.data
  let dirty=false
  for(const digit of field.digits){
   const p=padShape(digit,field.profile),d=p.d,id=d+(field.side==='right'?5:0)
@@ -466,7 +476,7 @@ export function grow(texture,field){
    if(cache.size>=30)cache.delete(cache.keys().next().value)
    cache.set(key,item)
   }
-  info.push({...item.info,digit:index})
+  info.push({...item.info,digit:index});fields[slot]=item.field
   if(keys[slot]===key)continue
   keys[slot]=key;dirty=true
   for(let r=0;r<TH;r++){
@@ -480,7 +490,8 @@ export function grow(texture,field){
 
 
 // Integrate the unoriented ridge field on either a fingertip or palm chart.
-function relaxPhase(a,b,fx,fy,W,iterations,each){
+// Cells marked in `held` keep the phase they came with.
+function relaxPhase(a,b,fx,fy,W,iterations,each,held){
  const N=a.length
  // Parallel transport complex phase through the measured metric. Conjugate
  // across sign reversals of the line field. Independent stripes then meet
@@ -496,6 +507,7 @@ function relaxPhase(a,b,fx,fy,W,iterations,each){
  const offsets=[1,-1,W,-W]
  for(let n=0;n<iterations;n++){each?.(n);for(let r=0;r<N;r++){
   const k=n%2?r:N-r-1
+  if(held?.[k])continue
   let c=a[k]*.18,s=b[k]*.18
   for(let e=0;e<4;e++){
    const q=4*k+e,F=sign[q]
@@ -508,6 +520,50 @@ function relaxPhase(a,b,fx,fy,W,iterations,each){
  }}
 }
 
+// The phase of a digit's own print, and its gradient, at a point of its tile
+// (0 to 1 each way), as it is drawn there.
+function phaseOn({cells:{phi,U,V,C},ends},u,v){
+ const x=Math.min(W-1.001,Math.max(0,u*(W-1))),y=Math.min(H-1.001,Math.max(0,v*(H-1))),i=Math.floor(x),j=Math.floor(y),k=j*W+i,h=x-i,g=y-j
+ let phase=phi[k]+g*V[k]+(U[k]+g*C[k])*h,gx=U[k]+g*C[k],gy=V[k]+h*C[k]
+ const n=ends.at[4*k]
+ if(n>=0){const f=endingAt(ends.units[n],x,y);if(f.w>.5){const same=f.gx*gx+f.gy*gy<0?-1:1;phase=same*f.phase;gx=same*f.gx;gy=same*f.gy}}
+ return [phase,gx*(W-1),gy*(H-1)]
+}
+// Halfway along a finger the fingertip's print hands over to the palm's.
+// Let the palm take up the very lines the fingertip arrives with: hold the
+// cells both of them cover to the fingertip's phase, and turn the flow
+// below them round to it over a centimetre. `join` has, for each such cell,
+// [cell, digit tile, u, v]; `fields` the solved digits by tile.
+function takeUp(join,fields,a,b,fx,fy,W,H,reach){
+ const held=new Uint8Array(W*H),at=new Map(join.map(j=>[j[0],j])),gx=new Float32Array(W*H),gy=gx.slice()
+ for(const [k,slot,u,v] of join){
+  if(!fields[slot])continue
+  const near=s=>{const q=at.get(k+s);return q&&q[1]===slot?q:null}
+  const step=s=>{const p=near(s),m=near(-s);return p&&m?[(p[2]-m[2])/2,(p[3]-m[3])/2]:p?[p[2]-u,p[3]-v]:m?[u-m[2],v-m[3]]:null}
+  const dx=step(1),dy=step(W)
+  if(!dx||!dy)continue
+  let [phase,pu,pv]=phaseOn(fields[slot],u,v),x=pu*dx[0]+pv*dx[1],y=pu*dy[0]+pv*dy[1]
+  if(x*fx[k]+y*fy[k]<0){phase=-phase;x=-x;y=-y}
+  a[k]=Math.cos(phase);b[k]=Math.sin(phase);gx[k]=x;gy[k]=y;held[k]=1
+ }
+ // The nearest held cell to each, by two sweeps over the grid.
+ const from=new Int32Array(W*H).fill(-1),far=k=>from[k]<0?Infinity:Math.hypot(k%W-from[k]%W,Math.floor(k/W)-Math.floor(from[k]/W))
+ for(let k=0;k<W*H;k++)if(held[k])from[k]=k
+ for(const way of [1,-1])for(let n=0;n<W*H;n++){
+  const k=way>0?n:W*H-1-n,x=k%W
+  if(held[k])continue
+  let best=far(k)
+  for(const s of [-1,-W,-W-1,-W+1]){const l=k+way*s;if(l<0||l>=W*H||Math.abs(l%W-x)>1||from[l]<0)continue;const o=from[k];from[k]=from[l];const d=far(k);if(d<best)best=d;else from[k]=o}
+ }
+ for(let k=0;k<W*H;k++){
+  const q=from[k];if(q<0)continue
+  const w=held[k]?1:1-ramp(0,reach,far(k));if(!w)continue
+  const flip=gx[q]*fx[k]+gy[q]*fy[k]<0?-1:1
+  fx[k]+=w*(flip*gx[q]-fx[k]);fy[k]+=w*(flip*gy[q]-fy[k])
+ }
+ return held
+}
+
 // The palm has distinct flow around the thumb pad, the outside heel and
 // below each finger. Integrate phase on a coarse grid and hand the grid to
 // the shader, which draws the ridges at any zoom. Four floats per cell:
@@ -518,7 +574,7 @@ function relaxPhase(a,b,fx,fy,W,iterations,each){
 // segments. Its box comes from the part (src/parts.js): for a hand, X -70
 // to 70 and Y -10 to 150.
 export const PALM_CELLS=140,PALM_BOX=partNamed().box
-export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts=[],part}={}){
+export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts=[],join=[],part}={},fields={}){
  const shape=partNamed(part)
  const step=100/PALM_CELLS,[X0,Y0,X1,Y1]=shape.box
  const W=Math.round((X1-X0)/step)+1,H=Math.round((Y1-Y0)/step)+1,N=W*H
@@ -542,7 +598,7 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
      }
      const w=ramp(15,9,best)*ramp(9,24,along)
      if(!w)continue
-     const lean=.21*Math.sin(1.7*f+1.3*printSeed+hand)+.06*Math.sin(.21*along+f)
+     const lean=.15*Math.sin(1.7*f+1.3*printSeed+hand)+.06*Math.sin(.21*along+f)
      const delta=dir-Math.PI/2+lean-angle
      angle+=w*(delta-Math.PI*Math.round(delta/Math.PI))
    }
@@ -552,7 +608,8 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
    a[k]=Math.cos(seed*TAU/4294967296);b[k]=Math.sin(seed*TAU/4294967296)
  }
  branchPairs(fx,fy,W,H,hand>0?367:413,Math.round(85*N/141/141),3.3/step)
- relaxPhase(a,b,fx,fy,W,44)
+ const held=join.length?takeUp(join,fields,a,b,fx,fy,W,H,10/step):null
+ relaxPhase(a,b,fx,fy,W,44,null,held)
  const cells={phi:new Float64Array(N),U:new Float64Array(N),V:new Float64Array(N),C:new Float64Array(N)}
  for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){
    const k=y*W+x,phi=Math.atan2(b[k],a[k])
