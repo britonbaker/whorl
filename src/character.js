@@ -1,0 +1,95 @@
+import {BufferAttribute,BufferGeometry,SkinnedMesh,Vector3} from 'three'
+// Hands on a whole character. Whorl draws on one hand at a time, each with a
+// geometry and a material of its own, so a hand that is part of a bigger
+// mesh is lifted out into its own skinned mesh on the same skeleton. Nothing
+// moves and the look does not change.
+
+const plain=b=>(b.name??'').toLowerCase().replace(/[^a-z0-9]/g,'')
+const FINGER=/(thumb|index|middle|ring|pinky|little)/
+
+// The bones of one hand: the wrist and everything below it, and the forearm above it.
+function bonesOf(skeleton,side){
+  const s=side[0],names=[side+'hand','hand'+s,side+'wrist',s+'hand']
+  let hand=null
+  for(const n of names)if(hand??=skeleton.bones.find(b=>plain(b).endsWith(n)))break
+  if(!hand)return null
+  const own=new Set();hand.traverse(b=>{if(b.isBone)own.add(b)})
+  // Some rigs hang the fingers elsewhere; go by their names as well.
+  for(const b of skeleton.bones)if(FINGER.test(plain(b))&&(plain(b).includes(side)||plain(b).endsWith(s)||/[._\- ]r[._\- ]/i.test(b.name)===(s==='r')&&/[._\- ][lr][._\- ]/i.test(b.name)))own.add(b)
+  if(![...own].some(b=>FINGER.test(plain(b))))return null
+  return {hand,own,arm:hand.parent?.isBone?hand.parent:null}
+}
+
+// A mesh that is only this hand, with or without its forearm, can be used as it is.
+function share(mesh,bones){
+  const {skinIndex:I,skinWeight:W,position}=mesh.geometry.attributes,all=mesh.skeleton.bones,n=position.count
+  const hand=new Float32Array(n),near=new Float32Array(n)
+  for(let i=0;i<n;i++)for(let k=0;k<4;k++){
+    const w=W.getComponent(i,k),b=all[I.getComponent(i,k)]
+    if(bones.own.has(b)){hand[i]+=w;near[i]+=w}else if(b===bones.arm)near[i]+=w
+  }
+  return {hand,near}
+}
+
+const copy=(a,ids)=>{
+  const size=a.itemSize,out=new BufferAttribute(new (a.array.constructor)(ids.length*size),size,a.normalized)
+  for(let i=0;i<ids.length;i++)for(let c=0;c<size;c++)out.array[i*size+c]=a.isInterleavedBufferAttribute?a.data.array[ids[i]*a.data.stride+a.offset+c]:a.array[ids[i]*size+c]
+  return out
+}
+function lift(mesh,near,name){
+  const g=mesh.geometry,n=g.attributes.position.count,index=g.index?g.index.array:Uint32Array.from({length:n},(_,i)=>i)
+  const mine=[],rest=[],at=new Int32Array(n).fill(-1),ids=[]
+  for(let t=0;t<index.length;t+=3){
+    const c=[index[t],index[t+1],index[t+2]]
+    if(c.every(i=>near[i]>.5))for(const i of c){if(at[i]<0){at[i]=ids.length;ids.push(i)}mine.push(at[i])}
+    else rest.push(...c)
+  }
+  if(!mine.length)return null
+  const own=new BufferGeometry(),left=g.clone()
+  for(const k in g.attributes)own.setAttribute(k,copy(g.attributes[k],ids))
+  for(const k in g.morphAttributes)own.morphAttributes[k]=g.morphAttributes[k].map(a=>copy(a,ids))
+  own.morphTargetsRelative=g.morphTargetsRelative
+  own.setIndex(mine);left.setIndex(rest)
+  const hand=new SkinnedMesh(own,mesh.material.clone())
+  hand.name=name;hand.bindMode=mesh.bindMode
+  hand.position.copy(mesh.position);hand.quaternion.copy(mesh.quaternion);hand.scale.copy(mesh.scale)
+  hand.castShadow=mesh.castShadow;hand.receiveShadow=mesh.receiveShadow;hand.frustumCulled=mesh.frustumCulled;hand.renderOrder=mesh.renderOrder;hand.layers.mask=mesh.layers.mask
+  if(mesh.morphTargetInfluences){hand.morphTargetInfluences=mesh.morphTargetInfluences;hand.morphTargetDictionary=mesh.morphTargetDictionary}
+  hand.bind(mesh.skeleton,mesh.bindMatrix)
+  return {hand,left}
+}
+
+// Mesh units per millimetre. A hand in metres, centimetres, millimetres or
+// inches is recognised by its length; anything else is taken as a hand of
+// ordinary size drawn to another scale, so its ridges come out in proportion.
+export function unitsFor(marks){
+  const [,b,c]=marks.fingers[Math.min(2,marks.fingers.length-1)].map(p=>p.isVector3?p:new Vector3(...p)),wrist=marks.wrist.isVector3?marks.wrist:new Vector3(...marks.wrist)
+  // Wrist to the last joint of the middle finger is about 160 mm.
+  const long=(wrist.distanceTo(b)+b.distanceTo(c))/160
+  for(const u of [.001,.1,1,.0393701])if(Math.abs(Math.log(long/u))<.4)return u
+  return long
+}
+
+// Every hand under an object: [{side, mesh, undo}]. Hands inside a bigger mesh are lifted out.
+export function findHands(object,sides=['left','right']){
+  const found=[]
+  object.updateWorldMatrix(true,true)
+  for(const side of sides){
+    let best=null
+    object.traverse(mesh=>{
+      if(!mesh.isSkinnedMesh||!mesh.visible||Array.isArray(mesh.material)||mesh.geometry.hasAttribute('ridgeChart'))return
+      const bones=bonesOf(mesh.skeleton,side);if(!bones)return
+      const {hand,near}=share(mesh,bones);let on=0,close=0
+      for(let i=0;i<hand.length;i++){if(hand[i]>.5)on++;if(near[i]>.5)close++}
+      if(on>150&&(!best||on>best.on))best={mesh,near,on,close,total:hand.length}
+    })
+    if(!best)continue
+    const {mesh,near,close,total}=best
+    if(close>.97*total){found.push({side,mesh,undo(){}});continue}
+    const made=lift(mesh,near,(mesh.name||'body')+'_'+side+'_hand');if(!made)continue
+    const was=mesh.geometry
+    mesh.geometry=made.left;(mesh.parent??object).add(made.hand);made.hand.updateWorldMatrix(true,false)
+    found.push({side,mesh:made.hand,undo(){made.hand.removeFromParent();made.hand.geometry.dispose();made.hand.material.dispose();mesh.geometry=was;made.left.dispose()}})
+  }
+  return found
+}

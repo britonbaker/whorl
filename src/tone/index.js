@@ -1,0 +1,201 @@
+import {BufferAttribute,Color,Vector3} from 'three'
+import {palmThinning,palmLightness,lightness,thin,luminance,nailColor,BROWN,BLOOD} from './model.js'
+export {palmThinning,palmLightness,lightness,thin,nailColor}
+
+const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+const glsl=v=>'vec3('+v.map(x=>x.toFixed(4)).join(',')+')'
+
+// Distance over the skin from the edge of the ridged side, in millimetres:
+// positive inside it, negative on the back. inside is 0 or 1 per vertex.
+export function edgeDistance(g,inside,unitsPerMM,reach=60){
+  const n=g.attributes.position.count,index=g.index?.array??Uint32Array.from({length:n},(_,i)=>i),p=g.attributes.position
+  // Weld by position, so a UV seam is not an edge.
+  const ids=new Map(),of=new Int32Array(n).fill(-1),at=[]
+  for(const i of index)if(of[i]<0){
+    const key=p.getX(i).toFixed(7)+','+p.getY(i).toFixed(7)+','+p.getZ(i).toFixed(7)
+    if(!ids.has(key)){ids.set(key,at.length);at.push(i)}
+    of[i]=ids.get(key)
+  }
+  const N=at.length,side=new Uint8Array(N),links=Array.from({length:N},()=>[]),a=new Vector3(),b=new Vector3()
+  for(let i=0;i<n;i++)if(of[i]>=0&&inside[i])side[of[i]]=1
+  const seen=new Set()
+  for(let j=0;j<index.length;j+=3)for(let k=0;k<3;k++){
+    const u=of[index[j+k]],v=of[index[j+(k+1)%3]],key=Math.min(u,v)*N+Math.max(u,v)
+    if(u===v||seen.has(key))continue
+    seen.add(key)
+    const d=a.fromBufferAttribute(p,at[u]).distanceTo(b.fromBufferAttribute(p,at[v]))/unitsPerMM
+    links[u].push(v,d);links[v].push(u,d)
+  }
+  // Dijkstra in buckets a quarter of a millimetre wide.
+  const D=new Float32Array(N).fill(Infinity),step=.25,buckets=Array.from({length:Math.ceil(reach/step)+2},()=>[])
+  const push=(i,d)=>{d=Math.fround(d);if(d<D[i]&&d<=reach){D[i]=d;buckets[Math.floor(d/step)].push(i)}}
+  for(let i=0;i<N;i++)for(let k=0;k<links[i].length;k+=2)if(side[links[i][k]]!==side[i])push(i,links[i][k+1]/2)
+  for(let q=0;q<buckets.length;q++)for(let e=0;e<buckets[q].length;e++){
+    const i=buckets[q][e]
+    if(Math.floor(D[i]/step)!==q)continue
+    for(let k=0;k<links[i].length;k+=2)if(side[links[i][k]]===side[i])push(links[i][k],D[i]+links[i][k+1])
+  }
+  const out=new Float32Array(n)
+  for(let i=0;i<n;i++)if(of[i]>=0){const d=Math.min(reach,D[of[i]]);out[i]=side[of[i]]?d:-d}
+  return out
+}
+
+// A print stops short of the very end of a finger, but the pale skin goes on
+// up to the nail. Take in the pad side of every digit past its last joint.
+function reachTips(g,start,hand){
+  const p=g.attributes.position,mm=hand.unitsPerMM,q=new Vector3(),near=[]
+  for(const [,b,c] of hand.landmarks.fingers){
+    const end=new Vector3(...c),axis=end.clone().sub(new Vector3(...b)).normalize(),pad=new Vector3()
+    near.length=0
+    for(let i=0;i<p.count;i++){
+      q.fromBufferAttribute(p,i).sub(end).divideScalar(mm)
+      const a=q.dot(axis);if(a<2||a>34)continue
+      q.addScaledVector(axis,-a);if(q.length()>13)continue
+      near.push([i,q.clone()]);if(start[i]>.5)pad.add(q)
+    }
+    if(!pad.lengthSq())continue
+    pad.normalize()
+    for(const [i,v] of near)if(v.dot(pad)>0)start[i]=1
+  }
+}
+
+// Smooth value noise over the hand, a few centimetres to a lump.
+function cloud(x,y,z,seed){
+  const h=(i,j,k)=>{let n=Math.imul(i,374761393)^Math.imul(j,668265263)^Math.imul(k,1274126177)^Math.imul(seed+1,2246822519);n=Math.imul(n^n>>>13,1274126177);return ((n^n>>>16)>>>0)/4294967296-.5}
+  const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z),s=t=>t*t*(3-2*t),u=s(x-i),v=s(y-j),w=s(z-k),m=(a,b,t)=>a+(b-a)*t
+  return m(m(m(h(i,j,k),h(i+1,j,k),u),m(h(i,j+1,k),h(i+1,j+1,k),u),v),m(m(h(i,j,k+1),h(i+1,j,k+1),u),m(h(i,j+1,k+1),h(i+1,j+1,k+1),u),v),w)
+}
+
+// Two numbers per vertex: how much of the pigment is left, and how much
+// blood shows. The first is over 1 where the back is darkest, on the joints.
+export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
+  const p=g.attributes.position,n=p.count,out=new Float32Array(n*2),mm=hand?.unitsPerMM??.001
+  const palmar=hand&&(hand.part??'hand')==='hand'
+  if(palmar)reachTips(g,start,hand)
+  // Bare strips lie between one print and the next, along a finger and at
+  // its root. Close them: grow the ridged side by 8 mm and take 8 mm off.
+  const grown=edgeDistance(g,Uint8Array.from(start,v=>v>.5),mm,30)
+  const closed=edgeDistance(g,Uint8Array.from(grown,v=>v>-8),mm)
+  const d=edgeDistance(g,Uint8Array.from(closed,v=>v>8),mm),q=new Vector3(),r=new Vector3()
+  const frame=palmar&&{w:new Vector3(...hand.palm.wrist),x:new Vector3(...hand.palm.across),y:new Vector3(...hand.palm.forward)}
+  const digits=palmar?hand.landmarks.fingers.map(f=>{const c=f.map(v=>new Vector3(...v));return {c,axis:c[2].clone().sub(c[1]).normalize()}}):[]
+  for(let i=0;i<n;i++){
+    q.fromBufferAttribute(p,i)
+    const X=q.x/mm,Y=q.y/mm,Z=q.z/mm
+    const lumps=cloud(X/23,Y/23,Z/23,seed)+.5*cloud(X/9,Y/9,Z/9,seed+7)
+    let wide=9,wrist=0,x=0,y=99
+    if(frame){
+      r.copy(q).sub(frame.w).divideScalar(mm);x=r.dot(frame.x);y=r.dot(frame.y)
+      // Pigment lets go within a centimetre along the little finger's side,
+      // and over three toward the thumb, whose base stays half brown.
+      const palm=1-smooth(62,84,y)
+      wide=9+palm*(3+20*smooth(6,-34,x))
+      wrist=1-smooth(-9,21,y+5*lumps)
+    }
+    const from=d[i]+wide*.55*lumps
+    let left=1-smooth(-3,wide,from)
+    left=1-(1-left)*(1-wrist)
+    // Never quite even inside the palm either.
+    left=left+(1-left)*Math.max(0,.07+.16*lumps)
+    let blood=0
+    for(const [k,{c,axis}] of digits.entries()){
+      const a=r.copy(q).sub(c[2]).divideScalar(mm).dot(axis),off=Math.sqrt(Math.max(0,r.lengthSq()-a*a))
+      if(off<15)blood=Math.max(blood,smooth(-5,17,a)*(1-smooth(12,15,off)))
+      // Loose, folded skin over the joints is the darkest on the back.
+      if(d[i]<0)for(const [m,j] of c.entries()){
+        if(k===0&&m===0)continue
+        const e=r.copy(q).sub(j).divideScalar(mm).lengthSq()/(m===0?13:m===1?10:7.5)**2
+        left+=.2*Math.exp(-e*.9)*smooth(0,-5,d[i])
+      }
+    }
+    if(frame){
+      // The pads of the palm: below the thumb, along the outer heel, under the fingers.
+      const pad=(a,b,s,t)=>Math.exp(-(((x-a)/s)**2)-(((y-b)/t)**2))
+      blood=Math.max(blood,.32*pad(-24,34,17,20),.36*pad(29,30,13,24),.34*pad(3,68,30,9))
+    }
+    out[2*i]=1-fade*(1-left);out[2*i+1]=blood*smooth(-3,5,d[i])*(1+.8*lumps)
+  }
+  return out
+}
+
+// Colour a hand from the colour of its back.
+//
+//   const tone=addTone(mesh,{whorl,color:'#5a3827'})
+//
+// Without Whorl, pass volar: one number per vertex, 1 on the palm side.
+export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood=1,seed=0,unitsPerMM,volar}={}){
+  const {geometry:g,material:m}=mesh
+  if(!g?.attributes.position||!m?.isMeshStandardMaterial||g.hasAttribute('tonePigment'))throw Error('Use a Three.js mesh with a Standard or Physical material that has no tone yet')
+  const check=(name,v)=>{if(!(v>=0&&v<=2))throw RangeError(name+' must be between zero and two')}
+  check('contrast',contrast);check('creases',creases);check('blood',blood)
+  if(!Number.isInteger(seed))throw RangeError('seed is a whole number')
+  const n=g.attributes.position.count,cover=g.attributes.ridgeChart,
+    // Where a finger's pad print hands over to the palm's, each covers part.
+    under=g.attributes.ridgeLink
+  if(!volar&&!cover)throw Error('Bind whorl-three first, or pass volar')
+  if(volar&&volar.length!==n)throw RangeError('volar needs one number per vertex')
+  const hand=whorl?.hand??(unitsPerMM?{unitsPerMM,part:'none'}:null)
+  const start=volar?Float32Array.from(volar):Float32Array.from({length:n},(_,i)=>Math.min(1,Math.abs(cover.getW(i))+(under?.getZ(i)??0)))
+  const map=pigmentMap(g,start,hand,{seed}),attr=new BufferAttribute(map,2)
+  const gain={value:new Vector3()},amount={value:new Vector3()}
+  g.setAttribute('tonePigment',attr)
+  let back,palmNow
+  function set(next,scale=contrast,own=chosen){
+    check('contrast',scale)
+    if(next!=null)m.color.set(next)
+    contrast=scale;chosen=own;back=m.color.toArray()
+    // A palm colour of your own, for skin that is not a person's.
+    const palm=palmNow=chosen!=null?new Color(chosen).toArray():thin(back,palmThinning(back,contrast))
+    gain.value.fromArray(palm.map((v,i)=>Math.log(v/Math.max(back[i],1e-4))))
+    // How pigmented the hand is, from none to deep. All that pigment does,
+    // in the creases, on the joints and in the furrows, goes by this.
+    const deep=Math.min(1,Math.max(0,Math.log(luminance(palm)/Math.max(luminance(back),1e-4))/1.1))
+    amount.value.set(deep,creases,blood)
+    return tone
+  }
+  const prev=m.onBeforeCompile,key=m.customProgramCacheKey
+  const cache=()=>key.call(m)+'/whorl-tone-4'
+  function hook(shader,renderer){
+    prev.call(this,shader,renderer)
+    shader.uniforms.toneGain=gain;shader.uniforms.toneAmount=amount
+    shader.vertexShader='attribute vec2 tonePigment; varying vec2 vTonePigment;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTonePigment=tonePigment;')
+    // After the ridges and creases have been worked out, ahead of the light.
+    shader.fragmentShader='uniform vec3 toneGain,toneAmount; varying vec2 vTonePigment;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`{
+  float left=vTonePigment.x,deep=toneAmount.x;
+  #ifdef WHORL_FOLD
+    // Pigment gathers where the palm folds, and a little in the furrows
+    // between ridges.
+    float fold=whorlFold*whorlFold;
+    left+=(1.-min(left,1.))*(.26*toneAmount.y*fold+.14*(1.-whorlCrest)-.07);
+  #endif
+  left=max(left,0.);
+  float half_=4.*clamp(left,0.,1.)*(1.-clamp(left,0.,1.));
+  vec3 shift=(1.-left)*toneGain+deep*half_*${glsl(BROWN)};
+  // Pigment hides blood; pale skin all over already shows its own.
+  shift+=toneAmount.z*vTonePigment.y*(.25+.55*deep)*(1.-min(left,1.))*${glsl(BLOOD)};
+  #ifdef WHORL_FOLD
+    // On light skin a fold has no pigment to show. It is a little darker
+    // and warmer than the skin beside it, as on photographed palms.
+    shift+=toneAmount.y*(1.-smoothstep(.1,.75,deep))*pow(whorlFold,1.5)*vec3(-.02,-.08,-.085);
+  #endif
+  diffuseColor.rgb*=exp(shift);
+}
+#include <lights_physical_fragment>`)
+  }
+  m.onBeforeCompile=hook;m.customProgramCacheKey=cache;m.needsUpdate=true
+  const hex=c=>'#'+new Color(...c.map(v=>Math.min(1,v))).getHexString()
+  const tone={
+    set,map,
+    get back(){return hex(back)},
+    get palm(){return hex(palmNow)},
+    // For whatever draws the nails: this layer leaves them alone.
+    get nail(){return hex(nailColor(back))},
+    dispose(){
+      if(g.attributes.tonePigment===attr)g.deleteAttribute('tonePigment')
+      if(m.onBeforeCompile===hook)m.onBeforeCompile=prev
+      if(m.customProgramCacheKey===cache)m.customProgramCacheKey=key
+      m.needsUpdate=true
+    }
+  }
+  return set(color)
+}

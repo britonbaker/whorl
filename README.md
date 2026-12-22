@@ -1,26 +1,61 @@
 # Whorl
 
-Fingerprints, palm prints and creases for 3D hands in Three.js. No textures, no UVs.
+Fingerprints, palm prints, creases and palm color for the hands of any
+character in Three.js. One call. No textures, no UVs.
 
 ![Many hands rising out of cloud, each with its own prints](images/sky.jpg)
 
+## Let your agent do it
+
+Paste this:
+
+> Add realistic skin detail to my character's hands with Whorl. Follow https://whorl.britonbaker.com/agents.md
+
+## Or do it yourself
+
 ```
-npm install whorl-three whorl-creases three
+npm install whorl-three
 ```
 
 ```js
-import {addRidges} from 'whorl-three'
-import {addCreases} from 'whorl-creases'
+import {addWhorl} from 'whorl-three'
 
-const whorl = await addRidges(handMesh, {side: 'right', print: 'W-0421'})
-const creases = addCreases(handMesh, {whorl})
+const whorl = await addWhorl(character)   // a loaded, rigged character
 ```
 
-[Try it live](https://whorl.britonbaker.com)
+That finds both hands by their bone names, even when the whole body is one
+mesh, and gives each its own prints. `whorl.dispose()` puts everything back.
 
-**Using a coding agent?** Paste this:
+## What it adds
 
-> Add realistic fingerprints and palm creases to my character's hands with Whorl. Follow https://whorl.britonbaker.com/agents.md
+- **Ridges.** A different print on every finger, running on down into the palm.
+- **Creases.** Palm lines, finger folds and knuckles. The ridges thin out beside them.
+- **Palm color.** Palms are paler than the backs of hands, and the darker the skin, the bigger the difference. Skipped when your model has a skin texture.
+
+```js
+await addWhorl(character, {print: 'W-0421'})        // a person, by ID: 0 to 9999
+await addWhorl(character, {side: 'right'})          // one hand
+await addWhorl(character, {tone: false})            // leave a layer out
+await addWhorl(character, {ridges: {resolution: 2}}) // close-ups
+whorl.growth = t                                     // 0 bare to 1 whole, to show them grow
+whorl.update()                                       // after posing: folds deepen as the hand closes
+```
+
+A mesh with no bones works too, given six points:
+
+```js
+await addWhorl(handMesh, {side: 'left', landmarks: {
+  wrist: [x, y, z],
+  tips: [thumb, index, middle, ring, little],   // three to eight digits
+  normal: [x, y, z]                             // out of the palm
+}})
+```
+
+## What it costs
+
+On an RTX 3080 Ti at 1080p, ridges and creases together add 0.17 ms a frame
+with a whole hand in view and 0.36 ms with skin filling the screen. The prints
+grow once, in a worker, in one to three seconds.
 
 ## How a print is grown
 
@@ -31,27 +66,23 @@ point. Fill it with noise. Then let each point nudge its neighbors, over and
 over, until stripes line up along the flow. Where stripes can't agree, a ridge
 ends or splits, as on real skin.
 
-The result is a height map the hand's own material shades, so it takes light
-like the rest of the skin.
+## Good to know
 
-## Packages
+- Three.js 0.181.2 to 0.188 with `WebGLRenderer`, and a `MeshStandardMaterial` or `MeshPhysicalMaterial`. `WebGPURenderer` is not supported.
+- Fingers need bones: three per finger, named the usual way (Mixamo, VRM, Rigify, Epic). Hands with fewer bones need `landmarks`.
+- It is shading. The outline of the hand does not change.
+- Phones have not been tested.
+- How light a palm gets comes from measurements of 15 people. Its hue is set by eye. Pass `palm: '#...'` to choose your own.
 
-| | |
-| --- | --- |
-| [`whorl-three`](packages/ridges) | Ridges on the fingers and palm. |
-| [`whorl-creases`](packages/creases) | Palm lines, joint creases and knuckles. Works alone or with the ridges, which thin out beside each fold. |
+Tried on the Mixamo characters that come with the Three.js examples,
+[GNM Body](https://github.com/google/GNM) by Google,
+[Humanoit](https://github.com/azakhary/humanoit), and Blender's CC0
+[human base meshes](https://www.blender.org/download/demo-files/) once rigged.
 
-## Hands it has been tried on
-
-- [GNM Body](https://github.com/google/GNM) by Google. Its finger bones are found by name. The hand above and on the site.
-- [Humanoit](https://github.com/azakhary/humanoit), with its joints passed in.
-- Blender's CC0 [human base meshes](https://www.blender.org/download/demo-files/), realistic and stylized, once rigged.
-
-## Work on it
+More: [ridges](docs/ridges.md), [creases](docs/creases.md), [color](docs/tone.md), [adding a layer of your own](docs/layers.md).
 
 ```
-cd packages/ridges && npm install && npm test
-cd ../creases && npm install && npm test
+npm install && npm test
 ```
 
 MIT. Whorl began inside a fork of Humanoit, whose copyright line the license carries.
