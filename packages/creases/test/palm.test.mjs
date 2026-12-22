@@ -28,10 +28,10 @@ test('a palm layer is a square of millimetres and a fold mask',()=>{
     assert.ok(Number.isFinite(h)&&v>=0&&v<=1)
     low=Math.min(low,h);high=Math.max(high,h)
   }
-  // Folds go about a millimetre into the skin; the pads between them rise
-  // by less than they sink.
+  // Folds go about a millimetre into the skin, and nothing rises beside
+  // them: the skin between them stays level.
   assert.ok(low<-.5&&low>-1.3,`deepest ${low}`)
-  assert.ok(high>.03&&high<-low,`highest ${high}`)
+  assert.ok(high<=0,`highest ${high}`)
 })
 
 test('the same seed gives the same palm, another seed another',()=>{
@@ -150,11 +150,10 @@ const thumbBase=(x,y)=>Math.exp(-(((x+34)/23)**2+((y-27)/28)**2))
 const awayFromShallow=(x,y)=>thumbBase(x,y)<.004&&y>=24
 const sha=a=>createHash('sha1').update(Buffer.from(a.buffer)).digest('hex').slice(0,12)
 
-test('seed 0 is the reference palm, drawn as it was before seeds varied the anatomy, but for the fine creases at the thumb base and heel',()=>{
-  // The height map palmCreases({size: 512}) makes.
-  assert.equal(sha(layer.height),'3c8ebc33725d')
-  // Away from the thumb base and heel it is the map a562c69 made, texel for texel.
-  assert.equal(sha(layer.height.filter((_,q)=>awayFromShallow(chartX(q,512),chartY(q,512)))),'9fd4855b5718')
+test('seed 0 is the reference palm, and draws the same every time',()=>{
+  // The height map palmCreases({size: 512}) makes, since folds stopped
+  // raising a bank beside them.
+  assert.equal(sha(layer.height),'e35745a6a1b6')
   const t=palmTraits(0)
   assert.equal(t.reference,true)
   assert.equal(t.form,'usual')

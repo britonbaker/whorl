@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {addCreases,digitCreases,STYLES,JOINTS} from '../src/index.js'
+import {addCreases,digitCreases,STYLES,JOINTS,DEPTH} from '../src/index.js'
 import {jointGLSL,jointDeclGLSL,footJoints} from '../src/joints.js'
 import {hand,bind,mesh,shader} from './fixture.mjs'
 
@@ -151,12 +151,17 @@ test('a fine sharp line runs along the bottom of each digit crease',()=>{
   }
   // Depth of the cleft in a crease d mm deep, as the shader works it out.
   const cleft=+jointDeclGLSL.match(/#define CLEFT ([\d.]+)/)[1]
-  assert.ok(jointDeclGLSL.includes('float creaseCleftDepth(float d){return CLEFT*sqrt(min(1.,d/.5))*min(1.,d/.05);}'))
-  const depth=d=>cleft*Math.sqrt(Math.min(1,d/.5))*Math.min(1,d/.05)
+  assert.ok(jointDeclGLSL.includes('float creaseCleftDepth(float d){return CLEFT*sqrt(min(1.,d/.25))*min(1.,d/.05);}'))
+  const depth=d=>cleft*Math.sqrt(Math.min(1,d/.25))*Math.min(1,d/.05)
   // Under a tenth of a millimetre in a main line, less in a faint one, none where there is no crease.
   assert.ok(depth(.5)>=.05&&depth(.5)<=.1)
-  assert.ok(depth(.14)<.6*depth(.5)&&depth(.14)>.02)
   assert.equal(depth(0),0)
+  // At the default depth a main line keeps a cleft as deep as it had at
+  // depth 0.4, so it still reads as a line close up, and a faint line has
+  // under half of that.
+  const main=depth(.5*DEPTH),faint=depth(.14*DEPTH)
+  assert.ok(main>=cleft*Math.sqrt(.2/.5)-1e-9&&main<cleft,`main line cleft ${main}`)
+  assert.ok(faint<.5*main&&faint>0,`faint line cleft ${faint}`)
   // It is relief only: it adds to the slope and to nothing that tints.
   const body=jointDeclGLSL.slice(jointDeclGLSL.indexOf('void creaseCleft('))
   assert.ok(body.includes('grad+=')&&!body.includes('fold'))
@@ -248,6 +253,12 @@ test('the wrist asks a ridge-thinning host for no more than it asks any other',(
 })
 
 test('each bank of a digit crease is rounded and ends level with the skin',()=>{
+  // The skin beside a crease stays level: nothing rises beside a line.
+  for(const fn of ['void creaseLine(','void creaseWrinkle(']){
+    const at=jointDeclGLSL.indexOf(fn),body=jointDeclGLSL.slice(at,jointDeclGLSL.indexOf('\n}',at))
+    assert.equal((body.match(/grad\+=/g)||[]).length,1,fn)
+    assert.ok(!/swell|exp\(-s\*s/.test(body),fn)
+  }
   const bank=+jointDeclGLSL.match(/#define BANK ([\d.]+)/)[1],rise=+jointDeclGLSL.match(/#define RISE ([\d.]+)/)[1]
   const body=jointDeclGLSL.slice(jointDeclGLSL.indexOf('void creaseLine('),jointDeclGLSL.indexOf('void creaseWrinkle('))
   assert.ok(body.includes('k=max(0.,1.-r/(BANK*w)),g=RISE*d/w*k*k*k;'))
@@ -262,8 +273,9 @@ test('each bank of a digit crease is rounded and ends level with the skin',()=>{
     assert.ok(slope(edge-.05,d,w)<.001*slope(0,d,w)+1e-4)
     // Not a tilted ribbon of one tone: halfway out the bank has an eighth of its slope.
     assert.ok(Math.abs(slope(edge/2,d,w)/slope(0,d,w)-.125)<1e-9)
-    // No steeper beside the line than a wall the shading can hold.
-    assert.ok(slope(0,d,w)<.6)
+    // No steeper beside the line than a wall the shading can hold, even
+    // at depth 1; at the default depth a quarter of that.
+    assert.ok(slope(0,d,w)<.75)
     // The bank sits inside the shoulder of the soft ask.
     const reach=asks(STYLES[k]).lines[0]
     assert.ok(edge<reach.core+reach.reach)

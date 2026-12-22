@@ -1,4 +1,4 @@
-import {BufferAttribute,DataTexture,FloatType,Vector3,Vector4,LinearFilter,LinearMipmapLinearFilter,NearestFilter,RepeatWrapping,RGBAFormat,ShaderChunk} from 'three'
+import {BufferAttribute,DataTexture,FloatType,Vector2,Vector3,Vector4,LinearFilter,LinearMipmapLinearFilter,NearestFilter,RepeatWrapping,RGBAFormat,ShaderChunk} from 'three'
 import {fitHand,palmCoords,palmPoint} from './fit.js'
 import {fromTips,detectHand,rigLandmarks,footLandmarks} from './landmarks.js'
 import {grainTile} from './grain.js'
@@ -52,18 +52,24 @@ function microMap(){
 const fragment=`
 whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
 {
-  vec2 uv=vRidge.xy/max(vRidge.z,.0001);
-  vec2 size=vec2(textureSize(ridgeAtlas,0));
-  vec2 sx=dFdx(uv)*size,sy=dFdy(uv)*size;
-  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
   bool palm=vRidge.w<0.;
+  vec2 size=vec2(textureSize(ridgeAtlas,0));
+  // Two charts can lie on one point: a digit's pad, and the palm, which
+  // runs on up the fingers. Halfway along a finger one hands over to the
+  // other, and there both are drawn.
+  vec3 onPalm=vRidgeLink+(palm?vRidge.xyz:vec3(0.));
+  vec2 uvD=vRidge.xy/max(vRidge.z,.0001),uvP=onPalm.xy/max(onPalm.z,.0001);
+  vec2 sxD=dFdx(uvD)*size,syD=dFdy(uvD)*size,sxP=dFdx(uvP)*size,syP=dFdy(uvP)*size;
+  vec2 uv=palm?uvP:uvD,sx=palm?sxP:sxD,sy=palm?syP:syD;
+  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
   // How much surface one pixel covers. A digit's ridges fade by size on
   // screen, in millimetres: a small digit's tile is denser than a large
   // one's, so texels would fade a toe's print long before a finger's.
   // 8.25 is a finger tile's texels per millimetre. The pad still goes by
   // texels, which is what its layer relief is drawn in.
-  float texels=max(length(sx),length(sy))/ridgeScale;
-  float footprint=palm?texels:max(8.25*max(length(dx),length(dy))/(ridgeMM*vRidgeScale),.25*texels);
+  float texelsP=max(length(sxP),length(syP))/ridgeScale;
+  float footD=max(8.25*max(length(dx),length(dy))/(ridgeMM*vRidgeScale),.25*max(length(sxD),length(syD))/ridgeScale);
+  float footprint=palm?texelsP:footD;
   // A triangle with corners on both the pad chart and a digit chart has
   // no chart of its own: its coordinates run from one tile to the other.
   // There the signed weight cancels where the plain weight does not.
@@ -77,12 +83,15 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
   float vessels=texture2D(ridgeCells,(plane.yx+restMM.xz*.38)/740.).a-.5;
   float specks=texture2D(ridgeCells,(plane+restMM.yz*.32)/117.).a-.5;
   float warmth=.52*mottling+.29*vessels+.15*specks;
-  float cushion=palm?smoothstep(.14,.9,abs(uv.x*3.-2.5)*2.):.58;
-  float flush=abs(vRidge.w)*cushion;
+  float onD=palm?0.:vRidge.w*whole,onP=vRidgeLink.z+(palm?-vRidge.w*whole:0.);
+  // Pads are pinker than the hollow of the palm. Fingers are pads all along.
+  float cushion=mix(smoothstep(.14,.9,abs(uvP.x*3.-2.5)*2.),.58,smoothstep(ridgeDigits.x,ridgeDigits.y,(uvP.y*size.y/size.x*3.-8./7.)*100.-10.));
+  float flush=min(1.,1.5*max(0.,onD+onP))*(onD*.58+onP*cushion)/max(.001,onD+onP);
   diffuseColor.rgb*=1.+area*ridgeFinish*(vec3(.13,-.23,-.27)*warmth+
     vec3(.086,-.1,-.126)*flush+.079*specks+.055*vessels);
   roughnessFactor=clamp(roughnessFactor+area*ridgeFinish*(.071*specks+.038*mottling-.05*flush),.05,1.);
-  float fade=abs(vRidge.w)*whole*(1.-smoothstep(palm?3.:2.,palm?10.:5.,footprint));
+  float fadeD=1.-smoothstep(2.,5.,footD),fadeP=1.-smoothstep(3.,10.,texelsP);
+  float fade=max(min(1.,2.5*onD)*fadeD,min(1.,2.5*onP)*fadeP);
   // Ridges start in the middle of each pad and spread until they meet.
   float swell=1.;
   if(ridgeGrowth<1.){
@@ -91,32 +100,45 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     vec2 middle=palm?vec2(2.5,8./7.+.62):vec2(floor(at.x)+.5,floor(at.y*7./8.)*8./7.+.8);
     float away=length((at-middle)*(palm?vec2(1.):vec2(1.,.85)))/(palm?.95:.8)+.35*(mottling+vessels);
     swell=smoothstep(0.,.32,ridgeGrowth*1.5-away);
-    fade*=swell;
+    fade*=swell;onD*=swell;onP*=swell;
   }
   if(fade>.001){
-    // Palm chart, 0 to 1 across its tile. It carries on outside the tile,
-    // where there are ridges but no layer.
-    float tile=size.x/3.;
-    vec2 chart=(uv*size-vec2(2.*tile,tile*8./7.))/tile,held=clamp(chart,.008,.992);
-    float layer=palm?float(chart==clamp(chart,0.,1.)):1.;
-    vec4 texel=textureGrad(ridgeAtlas,palm?(held*tile+vec2(2.*tile,tile*8./7.))/size:uv,sx/size,sy/size);
-    vec2 slope=(texel.ba*255.-128.)/127.;
-    slope*=abs(slope)*.11*layer;
+    // Ridges are never all one height. Broad patches stand a little taller
+    // or lower, and the slim middle of a finger carries them lower than the
+    // pad and the palm do.
+    float patchy=clamp(1.+.5*mottling+.8*vessels,.45,1.35);
     // Ridges thin out toward a fold. On the palm the fold can come from
     // the layer slot; anywhere, from a layer that raised whorlValley. The
     // nearer the fold, the less of each ridge still stands: first its
     // flanks go, then its top, so a ridge narrows and sinks before it
     // ends. The skin's own variation shifts where, so neighbouring ridges
-    // end at different places and not on one line.
-    float valley=max(palm?texel.r*layer:0.,clamp(whorlValley,0.,1.));
-    float worn=clamp(1.3*valley+smoothstep(0.,.2,valley)*(1.1*vessels+.5*specks),0.,1.);
-    float wear=1.15*worn-.15,keep=1.-smoothstep(.6,1.,worn);
-    float crest=texel.r;
-    if(!palm){
-      float stand=keep*smoothstep(wear-.12,wear+.12,crest);
-      slope*=stand;crest=mix(.5,crest,stand);
+    // end at different places and not on one line. The edge of the printed
+    // skin wears them down the same way.
+    float uneven=1.1*vessels+.5*specks;
+    float tile=size.x/3.;
+    vec2 chart=(uvP*size-vec2(2.*tile,tile*8./7.))/tile,held=clamp(chart,.008,.992);
+    float layer=palm?float(chart==clamp(chart,0.,1.)):0.;
+    vec4 relief=textureGrad(ridgeAtlas,(held*tile+vec2(2.*tile,tile*8./7.))/size,sxP/size,syP/size);
+    vec4 texel=textureGrad(ridgeAtlas,uvD,sxD/size,syD/size);
+    float valley=max(relief.r*layer,clamp(whorlValley,0.,1.));
+    float folded=clamp(1.3*valley+smoothstep(0.,.2,valley)*uneven,0.,1.);
+    // Where both charts are, each ridge belongs to one of them.
+    float ours=onP<=0.?1.:onD<=0.?0.:smoothstep(-.14,.14,onD-onP+.9*uneven);
+    float crest=.5;
+    vec2 climb=vec2(0.);
+    vec2 slope=vec2(0.);
+    if(onD>0.){
+      float row=fract(uvD.y*size.y/(tile*8./7.));
+      float worn=whorlWorn(folded,onD,uneven);
+      slope=(texel.ba*255.-128.)/127.;
+      slope*=abs(slope)*.11;
+      float stand=ours*whorlStand(worn,texel.r)*patchy*mix(.6,1.,smoothstep(.36,.6,row))*fadeD;
+      slope*=stand;
+      crest+=(texel.r-.5)*min(1.,stand);
+      climb+=vec2(dot(slope,sxD),dot(slope,syD));
     }
-    if(palm){
+    if(onP>0.){
+      float worn=whorlWorn(folded,onP,uneven),share=1.-ours;
       // Palm ridges come from a coarse phase grid, so they stay sharp at
       // any zoom. The atlas tile holds only another layer's relief.
       vec2 cells=vec2(textureSize(ridgePalm,0))-1.;
@@ -138,17 +160,23 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       }
       // Fade before the ridges alias, and flatten them inside folds.
       vec2 turn=q.yz*k;
-      float cycles=length(vec2(dot(turn,sx),dot(turn,sy)))/6.2831853;
-      float sharp=(1.-smoothstep(.2,.45,cycles))*keep*smoothstep(wear-.12,wear+.12,r.x);
+      float cycles=length(vec2(dot(turn,sxP),dot(turn,syP)))/6.2831853;
+      float sharp=(1.-smoothstep(.2,.45,cycles))*fadeP*share*whorlStand(worn,r.x);
       // Skin that carries little weight has shallower ridges: the inner
       // arch of a sole, the outer base of a thumb. A part says where.
       vec2 rest=(chart*100.-vec2(50.,10.)-ridgeRest.xy)*ridgeRest.zw;
       sharp*=1.-ridgeEase*exp(-dot(rest,rest));
       // And they sink toward the wrist, not evenly.
-      float low=1.-smoothstep(ridgeTaper.y,ridgeTaper.x,chart.y*100.-10.+22.*(mottling+.6*vessels));
-      sharp*=1.-low*(1.-clamp(ridgeTaper.z+.75*smoothstep(.02,.3,vessels),0.,1.));
-      crest=mix(.5,r.x,sharp);
-      slope+=ridgePalmHeight*sharp*r.yz*k;
+      float high=chart.y*100.-10.;
+      float low=1.-smoothstep(ridgeTaper.y,ridgeTaper.x,high+22.*(mottling+.6*vessels));
+      sharp*=1.-low*(1.-clamp(ridgeTaper.z+.42*smoothstep(-.35,.5,vessels+.4*mottling),0.,1.));
+      sharp*=patchy*mix(1.,.6,smoothstep(ridgeDigits.x,ridgeDigits.y,high));
+      crest+=(r.x-.5)*min(1.,sharp);
+      vec2 lean=ridgePalmHeight*sharp*r.yz*k;
+      // Another layer's relief, which is not ours to wear down.
+      vec2 drawn=(relief.ba*255.-128.)/127.;
+      lean+=drawn*abs(drawn)*.11*layer*-min(0.,vRidge.w)*fadeP;
+      climb+=vec2(dot(lean,sxP),dot(lean,syP));
     }
     float fine=1.-smoothstep(.14,.6,footprint);
     float grain=0.;
@@ -156,14 +184,14 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       float freq=(palm?16.:7.)/ridgeScale;
       vec3 micro=textureGrad(ridgeCells,uv*size*freq/512.,sx*freq/512.,sy*freq/512.).rgb;
       grain=fine*(micro.b-.53);
-      slope*=1.+.52*grain;
-      slope+=fine*(micro.rg*255.-128.)/127.*freq*.0034*(.48+.52*crest);
+      vec2 speck=fade*fine*(micro.rg*255.-128.)/127.*freq*.0034*(.48+.52*crest);
+      climb=climb*(1.+.52*grain)+vec2(dot(speck,sx),dot(speck,sy));
     }
-    whorlFold=valley*fade;whorlCrest=mix(.5,crest,fade);
+    whorlFold=valley*fade;whorlCrest=crest;
     // A fold only flattens the ridges. Its colour belongs to the layer that
     // drew it: tinting it here made every crease read as a cut.
-    diffuseColor.rgb*=1.+fade*(.048*(crest-.5)+.11*grain);
-    roughnessFactor=clamp(roughnessFactor+fade*(.083*(.5-crest)+.16*grain),.05,1.);
+    diffuseColor.rgb*=1.+.048*(crest-.5)+fade*.11*grain;
+    roughnessFactor=clamp(roughnessFactor+.083*(.5-crest)+fade*.16*grain,.05,1.);
     // Ridged skin has no other fine relief. Pores or noise in the mesh's
     // own normal map would cut every ridge highlight into dashes, so ease
     // that detail out wherever the ridges themselves are drawn.
@@ -172,7 +200,11 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     float det=dot(dx,bx);
     if(abs(det)>1.e-16){
       vec3 bare=normal;
-      normal=normalize(normal-ridgeMM*vRidgeScale*fade*(dot(slope,sx)*bx+dot(slope,sy)*by)/det);
+      normal=normalize(normal-ridgeMM*vRidgeScale*(climb.x*bx+climb.y*by)/det);
+      // Seen edge on, relief can turn a normal away from the viewer, and
+      // the highlight there blows up into sparks. Turn it back.
+      vec3 eye=normalize(vViewPosition);
+      normal=normalize(normal+eye*max(0.,.08-dot(normal,eye)));
       // Kept for the diffuse light, which sees less of the ridges; see whorlDiffuse.
       whorlRidgeDelta=normal-bare;
     }
@@ -206,6 +238,18 @@ vec3 whorlDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
   return max(irradiance+(clamp(nl,0.,1.)-dotNL)*color,0.);
 }
 const float ridgePalmHeight=.043;
+uniform vec2 ridgeDigits;
+// How worn the ridges are, 0 to 1, from the fold they cross and how much of
+// their chart covers this skin; and how much of a ridge still stands there.
+float whorlWorn(float folded,float cover,float uneven){
+  float bare=1.-clamp(cover,0.,1.);
+  bare=clamp(bare+smoothstep(0.,.3,bare)*.8*uneven,0.,1.);
+  return 1.-(1.-folded)*(1.-max(bare,smoothstep(.12,0.,cover)));
+}
+float whorlStand(float worn,float crest){
+  float wear=1.15*worn-.15;
+  return (1.-smoothstep(.35,1.,worn))*smoothstep(wear-.12,wear+.12,crest);
+}
 vec3 ridgePalmCell(ivec2 c,vec2 f){
   vec4 q=texelFetch(ridgePalm,c,0);
   float phase=q.x+f.y*q.z+(q.y+f.y*q.w)*f.x;
@@ -330,7 +374,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   // Hand or foot: read it from the landmarks unless the caller says.
   part??=partFor(marks)
   const easy=PARTS[part]?.rest,sink=PARTS[part]?.taper,growth={value:1}
-  const {samples,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
+  const {samples,links,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
   // A named spacing becomes a number here, so the print ID records it.
   ridgeSpacing=spacingFor(ridgeSpacing,Math.sqrt(profile.width*profile.palm))
   Object.assign(profile,{patterns,ridgeSpacing,printSeed})
@@ -357,7 +401,10 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   const rest=g.attributes.position,rows=digits.length>5?3:2
   for(const [i,,,,weight] of skin)coverage.setXYZW(i,rest.getX(i),rest.getY(i),rest.getZ(i),weight)
   for(const [i,id,u,v,w] of samples)encode(chart,i,id,u,v,w,rows)
-  g.setAttribute('ridgeChart',chart);g.setAttribute('ridgeCoverage',coverage)
+  // The palm chart where it runs under a finger's own.
+  const link=new BufferAttribute(new Float32Array(chart.count*3),3)
+  for(const [i,u,v,w] of links)link.setXYZ(i,(2+u)/3*w,(1+v*560/640)/rows*w,w)
+  g.setAttribute('ridgeLink',link);g.setAttribute('ridgeChart',chart);g.setAttribute('ridgeCoverage',coverage)
   // Three.js keeps one program, and the uniforms compiled with it, per
   // key on each material. Count binds so a second bind on the same
   // material never inherits the first one's disposed textures, and read
@@ -365,16 +412,17 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   const prev=m.onBeforeCompile,key=m.customProgramCacheKey
   const turn=(binds.get(m)??0)+1
   binds.set(m,turn)
-  const cache=()=>key.call(m)+'/whorl-5/'+turn
+  const cache=()=>key.call(m)+'/whorl-6/'+turn
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     Object.assign(shader.uniforms,{ridgeAtlas:{value:atlas},ridgeCells:{value:cells},ridgePalm:{value:palmMap},ridgeEndAt:{value:endAt},ridgeEnds:{value:ends},
       ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgePalmBox:{value:new Vector3(...palm.box)},
       ridgeRest:{value:easy?new Vector4(easy.at[0],easy.at[1],1/easy.size[0],1/easy.size[1]):new Vector4(0,0,1,1)},ridgeEase:{value:easy?easy.ease:0},
-      ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth})
-    const vary='varying vec3 vSkinRest; varying vec4 vRidge; varying float vRidgeCoverage,vRidgeScale;\n'
-    shader.vertexShader=vary+'attribute vec4 ridgeChart; attribute vec4 ridgeCoverage;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nvSkinRest=ridgeCoverage.xyz;vRidge=ridgeChart;vRidgeCoverage=ridgeCoverage.w;vRidgeScale=length(modelMatrix[0].xyz);')
+      ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth,
+      ridgeDigits:{value:new Vector2(...PARTS[part].region.digits.slice(1))}})
+    const vary='varying vec3 vSkinRest,vRidgeLink; varying vec4 vRidge; varying float vRidgeCoverage,vRidgeScale;\n'
+    shader.vertexShader=vary+'attribute vec4 ridgeChart,ridgeCoverage; attribute vec3 ridgeLink;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nvSkinRest=ridgeCoverage.xyz;vRidge=ridgeChart;vRidgeLink=ridgeLink;vRidgeCoverage=ridgeCoverage.w;vRidgeScale=length(modelMatrix[0].xyz);')
     // The direct diffuse term, inlined so its light can see less of the
     // ridges. A host that inlined it already keeps its own changes.
     let text=shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',ShaderChunk.lights_physical_pars_fragment)
@@ -396,7 +444,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
     m.removeEventListener('dispose',dispose)
     if(m.onBeforeCompile===hook)m.onBeforeCompile=prev
     if(m.customProgramCacheKey===cache)m.customProgramCacheKey=key
-    if(g.attributes.ridgeChart===chart){g.deleteAttribute('ridgeChart');g.deleteAttribute('ridgeCoverage')}
+    if(g.attributes.ridgeChart===chart){g.deleteAttribute('ridgeChart');g.deleteAttribute('ridgeLink');g.deleteAttribute('ridgeCoverage')}
     atlas.dispose();cells.dispose();palmMap.dispose();endAt.dispose();ends.dispose();m.needsUpdate=true
   }
   m.addEventListener('dispose',dispose)

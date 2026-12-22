@@ -12,7 +12,7 @@ export function padShape(b,profile){
  const {R,len,d}=b,pads=profile.anatomy.pads
  const part=partNamed(profile.part)
  const shaft=b.frames.at(-2).length,{cap,end,h,roll,width}=tipShape(d,R,len,pads,part.tip)
- const start=.78*shaft,total=start+end+limit*cap
+ const start=(part.opposed&&!d?.98:.78)*shaft,total=start+end+limit*cap
  return {d,R,len,cap,end,h,roll,width,start,total,shaft,pads,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
 }
 export function chartAt(a,i,p,x,z,s,w){

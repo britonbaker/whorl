@@ -3,6 +3,10 @@ import {padShape,chartAt} from './pads.js'
 import {ramp} from './volume.js'
 import {partNamed} from './parts.js'
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
+// Along a finger's middle segment, in segments below its last joint: where
+// the palm chart starts, where the pad chart starts to go, and where only the
+// palm chart is left.
+const HAND_OVER=[-.3,-.36,-.66]
 const point=p=>p?.isVector3?p.clone():new Vector3(...p)
 
 // Positions are in mesh-local bind space. The normal points out of the palm.
@@ -97,7 +101,38 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     }
     return best
   }
-  const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],skin=[]
+  const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],links=[],skin=[]
+  // How much of the palm chart lies on a point: [u, v, weight]. `down` is
+  // where, in segments below the last joint, a finger's part of it starts
+  // and where it is whole.
+  const onPalm=(v,n)=>{
+    q.copy(v).sub(wrist)
+    const x=(q.dot(across)-offset)/width,y=q.dot(forward)/palm
+    // A cupped thumb mound can project well beyond the centre plane.
+    // Ease the front cutoff on the thumb side, keeping the dorsal guard.
+    const lift=G.lift??[0,0,0,0,0,0]
+    const mound=G.lift?ramp(lift[0],lift[1],landmarks.secondThumb?Math.abs(x):-x)*ramp(lift[2],lift[3],y):0
+    const z=q.dot(face)/width
+    // Fingers: within reach of a finger's line, up to its pad chart.
+    let finger=0
+    if(y>G.digits[0])for(const {lone,dip,axis,chain,p} of pads){
+      if(lone)continue
+      const t=q.copy(v).sub(dip).dot(axis)
+      // The joint centres lie toward the back of the finger, and the
+      // lowest segment is the thickest: allow for both.
+      finger=Math.max(finger,ramp(19,14,reach(v,chain)/p.R)*ramp(HAND_OVER[0]*p.shaft,HAND_OVER[2]*p.shaft,t))
+    }
+    // The palm proper has its edges and the back of the hand to stop it,
+    // so a steep slope inside it, as on the thumb mound, still counts.
+    // A finger is round and has only its facing to end the chart. The
+    // shader wears the ridges down across that band, so it is a wide one.
+    const facing=n.dot(face)
+    const region=Math.max(ramp(G.side[0],G.side[1],Math.abs(x))*ramp(G.top[0],G.top[1],y)*ramp(.02,.22,facing),
+      finger*ramp(G.digits[1],G.digits[2],y)*ramp(-.05,.62,facing))
+    // Z is measured from the wrist joint, which sits well inside the arm:
+    // the pads of the palm stand some way in front of it.
+    return [.5+x*.01,.1+y*.01,ramp(G.root[0],G.root[1],y)*region*ramp(G.back[0],G.back[1],z)*ramp(G.front[0]+lift[4]*mound,G.front[1]+lift[5]*mound,z)]
+  }
   for(let i=0;i<position.count;i++){
     if(!include(i))continue
     v.fromBufferAttribute(position,i).divideScalar(unitsPerMM)
@@ -123,42 +158,18 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       q.copy(v).sub(dip)
       const t=q.dot(axis),x=q.dot(lateral),y=q.dot(outward)
       const dist=Math.hypot(x,y,Math.max(0,t-p.len))/p.R
-      if(t<-.49*p.shaft||dist>G.girth[0]||dist>=best||y<-.8)continue
-      // A finger's pad chart hands over to the palm chart just above the
-      // middle of the segment. The thumb has nothing below it and fades.
-      const mask=ramp(-.49*p.shaft,(lone?-.1:-.38)*p.shaft,t)*ramp(-.1,.45,n.dot(outward))*ramp(G.girth[0],G.girth[1],dist)
+      if(t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||dist>=best||y<-.8)continue
+      // A finger's pad chart hands over to the palm chart around the middle
+      // of the segment, and both are there while it does. The thumb has
+      // nothing below it: its ridges sink away toward its base.
+      const mask=(lone?ramp(-.96*p.shaft,-.45*p.shaft,t):ramp(HAND_OVER[2]*p.shaft,HAND_OVER[1]*p.shaft,t))*ramp(-.1,.45,n.dot(outward))*ramp(G.girth[0],G.girth[1],dist)
       if(!mask)continue
       chartAt(uv,0,p,1.56*x/p.R,-1.56*y/p.R,113+t*(t<0?51/p.shaft:31/p.len),mask)
       sample=[i,slot,...uv];best=dist
     }
-    if(!sample){
-      q.copy(v).sub(wrist)
-      const x=(q.dot(across)-offset)/width,y=q.dot(forward)/palm
-      // A cupped thumb mound can project well beyond the centre plane.
-      // Ease the front cutoff on the thumb side, keeping the dorsal guard.
-      const lift=G.lift??[0,0,0,0,0,0]
-      const mound=G.lift?ramp(lift[0],lift[1],landmarks.secondThumb?Math.abs(x):-x)*ramp(lift[2],lift[3],y):0
-      const z=q.dot(face)/width
-      // Fingers: within reach of a finger's line, up to its pad chart.
-      let finger=0
-      if(y>G.digits[0])for(const {lone,dip,axis,chain,p} of pads){
-        if(lone)continue
-        const t=q.copy(v).sub(dip).dot(axis)
-        // The joint centres lie toward the back of the finger, and the
-        // lowest segment is the thickest: allow for both.
-        finger=Math.max(finger,ramp(19,14,reach(v,chain)/p.R)*ramp(-.49*p.shaft,-.58*p.shaft,t))
-      }
-      // The palm proper has its edges and the back of the hand to stop it,
-      // so a steep slope inside it, as on the thumb mound, still counts.
-      // A finger is round and has only its facing to end the chart.
-      const facing=n.dot(face)
-      const region=Math.max(ramp(G.side[0],G.side[1],Math.abs(x))*ramp(G.top[0],G.top[1],y)*ramp(.02,.22,facing),
-        finger*ramp(G.digits[1],G.digits[2],y)*ramp(.05,.4,facing))
-      // Z is measured from the wrist joint, which sits well inside the arm:
-      // the pads of the palm stand some way in front of it.
-      const m=ramp(G.root[0],G.root[1],y)*region*ramp(G.back[0],G.back[1],z)*ramp(G.front[0]+lift[4]*mound,G.front[1]+lift[5]*mound,z)
-      if(m)sample=[i,5,.5+x*.01,.1+y*.01,m]
-    }
+    const [pu,pv,m]=onPalm(v,n)
+    if(!sample&&m)sample=[i,5,pu,pv,m]
+    else if(sample&&!owner.lone&&m)links.push([i,pu,pv,m])
     if(sample)samples.push(sample)
     // The print chart stops at the pad. Continue the tissue around the
     // dorsal side and the proximal phalanges without painting them.
@@ -174,7 +185,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   const back=v=>v.clone().multiplyScalar(unitsPerMM).toArray()
   const frame={wrist:back(wrist),across:across.toArray(),forward:forward.toArray(),normal:face.toArray(),
     width,length:palm,offset}
-  return {samples,profile,digits,skin,frame}
+  return {samples,links,profile,digits,skin,frame}
 }
 
 // The palm chart is a canonical 100 by 100 palm. X runs across the hand,

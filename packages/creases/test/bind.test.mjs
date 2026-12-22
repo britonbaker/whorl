@@ -282,10 +282,10 @@ test('without a layer option it makes the palm for this hand',()=>{
   bare.dispose()
 })
 
-test('creases are drawn at depth 0.4 unless told otherwise, and a depth given is used as given',()=>{
-  assert.equal(DEPTH,.4)
+test('creases are drawn at depth 0.22 unless told otherwise, and a depth given is used as given',()=>{
+  assert.equal(DEPTH,.22)
   const m=mesh(),palm=(creases,depth)=>palmCreases({size:128,seed:4,fine:.4,depth,width:creases.hand.palm.width,length:creases.hand.palm.length}).height
-  for(const [options,depth] of [[{},.4],[{depth:1},1],[{depth:.4},.4],[{depth:1.6},1.6],[{depth:0},0]]){
+  for(const [options,depth] of [[{},.22],[{depth:1},1],[{depth:.4},.4],[{depth:1.6},1.6],[{depth:0},0]]){
     const creases=addCreases(m,{...bind(),size:128,seed:4,...options})
     // Joint creases and the palm both follow it, the palm exactly as palmCreases makes it at that depth.
     assert.equal(compile(m).uniforms.creaseShare.value.w,depth)

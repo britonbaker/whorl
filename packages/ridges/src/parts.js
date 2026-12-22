@@ -61,7 +61,7 @@ export const PARTS={
     // is the outer base of the thumb, which is smooth but for its folds:
     // where it is on the chart, how far it reaches, and how much of the
     // ridge height goes at its middle.
-    rest:{at:[-34,27],size:[23,28],ease:.84},
+    rest:{at:[-34,27],size:[23,28],ease:.62},
     // Toward the root of the pad the ridges get lower until they are hard
     // to see: full height above `from`, `keep` of it below `to`, in chart Y.
     // Patches here and there hold on to more.

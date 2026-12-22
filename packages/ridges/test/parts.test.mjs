@@ -168,7 +168,7 @@ test('toes that touch keep their own prints: skin goes to the digit it belongs t
 test('a hand eases its ridges at the outer base of the thumb only',()=>{
   const {at,size,ease}=PARTS.hand.rest
   const kept=(u,v)=>1-ease*Math.exp(-(((u-at[0])/size[0])**2+((v-at[1])/size[1])**2))
-  assert(ease<1&&kept(at[0],at[1])<.3)
+  assert(ease<1&&kept(at[0],at[1])<.45)
   // The middle of the palm, the outer heel and the pads below the fingers.
   for(const [u,v] of [[6,40],[30,25],[-15,70],[25,70]])assert(kept(u,v)>.88,u+','+v)
 })

@@ -20,7 +20,7 @@ const PALM_CARVED=50,JOINT_CARVED=.5
 export const CARVED_DEPTH=.5
 // How deep the creases are drawn, as a share of the depth the palm folds
 // and joint styles are written at. A crease at rest reads at about this.
-export const DEPTH=.4
+export const DEPTH=.22
 
 // Add creases to a hand mesh. One call covers both cases:
 //

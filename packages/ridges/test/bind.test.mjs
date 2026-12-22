@@ -87,7 +87,7 @@ test('the host normal detail is eased out before the ridges are added',async t=>
   assert.equal(shader.uniforms.ridgeSmooth.value,1)
   // Flatten first, then perturb: the ridge slope must survive the mix.
   const flatten=shader.fragmentShader.indexOf('mix(normal,nonPerturbedNormal,ridgeSmooth*fade)')
-  assert(flatten>0&&flatten<shader.fragmentShader.indexOf('dot(slope,sx)*bx'))
+  assert(flatten>0&&flatten<shader.fragmentShader.indexOf('climb.x*bx'))
   assert.equal((await compile({smooth:0})).uniforms.ridgeSmooth.value,0)
   for(const smooth of [-.1,1.5,NaN])await assert.rejects(compile({smooth}))
 })
@@ -111,7 +111,7 @@ test('direct diffuse light sees the ridges through the skin, softened per channe
   assert.match(text,/BRDF_GGX\w*\( directLight\.direction, geometryViewDir, geometryNormal, material \)/)
   // The ridge part of the normal is recorded after the ridges bend it, and cleared first.
   assert(text.indexOf('whorlRidgeDelta=vec3(0.);')<text.indexOf('whorlRidgeDelta=normal-bare;'))
-  assert(text.indexOf('dot(slope,sx)*bx')<text.indexOf('whorlRidgeDelta=normal-bare;'))
+  assert(text.indexOf('climb.x*bx')<text.indexOf('whorlRidgeDelta=normal-bare;'))
   assert.equal((await compile({scatter:0})).uniforms.ridgeScatter.value,0)
   for(const scatter of [-.1,1.5,NaN])await assert.rejects(compile({scatter}))
   // A host that inlined and changed the lighting keeps its change.
@@ -150,22 +150,22 @@ test('a palm layer can be given at bind time or swapped later',async t=>{
   assert.equal(fit.contract,5)
   const text=shader.fragmentShader
   assert.match(text,/#define WHORL_VALLEY 1\nfloat whorlValley=0\.;/)
-  assert(text.indexOf('float whorlValley=0.;')<text.indexOf('max(palm?texel.r*layer:0.,clamp(whorlValley,0.,1.))'))
+  assert(text.indexOf('float whorlValley=0.;')<text.indexOf('max(relief.r*layer,clamp(whorlValley,0.,1.))'))
   // It reaches the digit tiles as well as the palm.
   // Contract 5: ridges thin out toward a fold, flanks first, and the
   // skin's variation shifts where each one ends.
-  assert.match(text,/float stand=keep\*smoothstep\(wear-\.12,wear\+\.12,crest\);\n\s*slope\*=stand;crest=mix\(\.5,crest,stand\);/)
-  assert.match(text,/smoothstep\(\.2,\.45,cycles\)\)\*keep\*smoothstep\(wear-\.12,wear\+\.12,r\.x\);/)
+  assert.match(text,/float stand=ours\*whorlStand\(worn,texel\.r\)[^;]*;\n\s*slope\*=stand;/)
+  assert.match(text,/smoothstep\(\.2,\.45,cycles\)\)\*fadeP\*share\*whorlStand\(worn,r\.x\);/)
   assert.match(shader.fragmentShader,/#define WHORL_PALM_SHARE 1\nfloat whorlPalmShare\(\)/)
   for(const line of shader.fragmentShader.split('\n'))
     if(/diffuseColor|roughnessFactor/.test(line))assert(!/valley/.test(line),line)
-  assert.match(text,/float worn=clamp\(1\.3\*valley\+smoothstep\(0\.,\.2,valley\)\*\(1\.1\*vessels\+\.5\*specks\),0\.,1\.\);/)
+  assert.match(text,/float folded=clamp\(1\.3\*valley\+smoothstep\(0\.,\.2,valley\)\*uneven,0\.,1\.\);/)
   // A triangle with corners on two charts has no coordinates of its own:
   // nothing is drawn there, at any zoom. And a digit's ridges fade by their
   // size on screen in millimetres, so a toe's dense tile does not fade early.
   assert.match(text,/float whole=smoothstep\(\.9,\.995,abs\(vRidge\.w\)\/max\(vRidge\.z,\.0001\)\);/)
-  assert.match(text,/float fade=abs\(vRidge\.w\)\*whole\*/)
-  assert.match(text,/max\(8\.25\*max\(length\(dx\),length\(dy\)\)\/\(ridgeMM\*vRidgeScale\),\.25\*texels\)/)
+  assert.match(text,/float onD=palm\?0\.:vRidge\.w\*whole/)
+  assert.match(text,/max\(8\.25\*max\(length\(dx\),length\(dy\)\)\/\(ridgeMM\*vRidgeScale\),\.25\*max\(length\(sxD\),length\(syD\)\)\/ridgeScale\)/)
   const atlas=shader.uniforms.ridgeAtlas.value,bound=atlas.image.data.slice(),version=atlas.version
   fit.setPalmLayer(null)
   assert(atlas.version>version)
@@ -290,4 +290,17 @@ test('the learned solver, when installed, binds a hand mesh it has never seen',a
   assert(fit.hand.solved.confidence>.9)
   assert.equal(fit.info.length,5)
   fit.dispose()
+})
+
+test('a finger hands over from its pad chart to the palm chart with both drawn',async t=>{
+  inlineWorker(t)
+  const mesh=new Mesh(sheet(),new MeshStandardMaterial())
+  const fit=await addRidges(mesh,{unitsPerMM:1,landmarks})
+  const link=mesh.geometry.attributes.ridgeLink,chart=mesh.geometry.attributes.ridgeChart
+  assert.equal(link.itemSize,3)
+  let both=0
+  for(let i=0;i<link.count;i++)if(link.getZ(i)>0){assert(chart.getW(i)>0,'a link only ever lies under a digit chart');both++}
+  assert(both>0)
+  fit.dispose()
+  assert(!mesh.geometry.hasAttribute('ridgeLink'))
 })

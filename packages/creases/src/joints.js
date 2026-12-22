@@ -61,15 +61,15 @@ export const JOINTS=32
 // the palm reads, the others are barely there, and none runs unbroken from
 // side to side. They come up when the wrist bends.
 export const STYLES={
-  tip:{lines:[[0,.5,1.45,.016],[2.2,.14,.75,.01]],girth:.9,shift:.07,back:1},
-  middle:{lines:[[-1.35,.56,1.5,.007],[1.35,.47,1.35,.001],[-3.9,.11,.7,.012]],back:3},
-  base:{lines:[[0,.58,1.7,-.012],[-2.7,.2,1,-.016]],girth:1.12},
-  thumb:{lines:[[-1.4,.46,1.4,.006],[1.5,.36,1.2,.002]],girth:1.15,back:2},
+  tip:{lines:[[0,.5,1.05,.016],[2.2,.14,.55,.01]],girth:.9,shift:.07,back:1},
+  middle:{lines:[[-1.35,.56,1.1,.007],[1.35,.47,1,.001],[-3.9,.11,.5,.012]],back:3},
+  base:{lines:[[0,.58,1.25,-.012],[-2.7,.2,.75,-.016]],girth:1.12},
+  thumb:{lines:[[-1.4,.46,1.05,.006],[1.5,.36,.9,.002]],girth:1.15,back:2},
   // The fold under the bulb of a toe: one clear line, a faint one behind it.
   // Toes lie against each other, so neither reaches far round the side.
-  toe:{lines:[[0,.5,1.35,.014],[-2.1,.12,.7,.01]],wrap:[.6,1.15],side:[.92,1.2],back:1},
+  toe:{lines:[[0,.5,1,.014],[-2.1,.12,.5,.01]],wrap:[.6,1.15],side:[.92,1.2],back:1},
   // Where a toe meets the ball of the foot.
-  ball:{lines:[[0,.58,1.7,-.012],[-2.7,.2,1,-.016]],girth:1.12,wrap:[.65,1.25],side:[.95,1.25]},
+  ball:{lines:[[0,.58,1.25,-.012],[-2.7,.2,.75,-.016]],girth:1.12,wrap:[.65,1.25],side:[.95,1.25]},
   wrist:{lines:[[2.5,.17,.75,-.005,.45],[-5,.07,.6,-.004,.7],[-12,.045,.55,-.003,.8]],gain:4,wrap:[.75,1.35],reach:12,part:[.22,.29,.3],taper:[.22,.17,.17,.6,1],cleft:0,round:false,end:[0,1.4]}
 }
 const GAIN=1.5,WRAP=[.8,1.7],SIDE=[1.05,1.5],PART=[1.1,.3,.04],TAPER=[.24,.2,.85,2.6,.8]
@@ -275,31 +275,34 @@ export const jointDeclGLSL=`
 #define CLEFT .07
 // A flexion line. Each bank is rounded: steepest beside the line, easing
 // off to level skin at its outer edge, BANK times w out, with no kink
-// there. RISE sets the slope beside the line, as a multiple of d/w.
+// there. RISE sets the slope beside the line, as a multiple of d/w. The
+// skin beside it stays level: a crease dips into the surface and nothing
+// rises beside it.
 #define BANK .95
 #define RISE 1.4
 void creaseLine(float s,vec2 ds,float d,float w,inout vec2 grad,inout float fold){
   float fw=length(ds),e=sqrt(.0144+.36*fw*fw),line=.13*w+.1;
   w+=.4*fw;
   float r=sqrt(s*s+e*e),k=max(0.,1.-r/(BANK*w)),g=RISE*d/w*k*k*k;
-  float wide=3.1*w,swell=.3*d*exp(-s*s/(wide*wide));
-  grad+=(g*s/r-2.*swell*s/(wide*wide))*ds;
+  grad+=g*s/r*ds;
   float soft=line+.5*fw,q=s*s/(soft*soft);
   fold+=min(1.,d/.7)*line/soft*(.8*exp(-q)+.2*exp(-q/9.));
 }
-// A line in thin, loose skin: a groove with long soft tails.
+// A line in thin, loose skin: a groove with long soft tails, and level
+// skin beside it.
 void creaseWrinkle(float s,vec2 ds,float d,float w,inout vec2 grad,inout float fold){
   float fw=length(ds),e=sqrt(.0144+.36*fw*fw),line=.13*w+.1;
   w+=.4*fw;
   float r=sqrt(s*s+e*e),g=d*exp(-(r-e)/w);
-  float wide=3.1*w,swell=.3*d*exp(-s*s/(wide*wide));
-  grad+=(g/w*s/r-2.*swell*s/(wide*wide))*ds;
+  grad+=g/w*s/r*ds;
   float soft=line+.5*fw,k=s*s/(soft*soft);
   fold+=min(1.,d/.7)*line/soft*(.8*exp(-k)+.2*exp(-k/9.));
 }
-// How deep the cleft is in a crease d mm deep: CLEFT in a main line,
-// about half of that in a faint one. It is about 0.2 mm across.
-float creaseCleftDepth(float d){return CLEFT*sqrt(min(1.,d/.5))*min(1.,d/.05);}
+// How deep the cleft is in a crease d mm deep: CLEFT in a main line drawn
+// a quarter of a millimetre deep or more, so it still reads as a line in
+// a shallow crease, and about half of that in a faint one. It is about
+// 0.2 mm across.
+float creaseCleftDepth(float d){return CLEFT*sqrt(min(1.,d/.25))*min(1.,d/.05);}
 void creaseCleft(float s,vec2 ds,float arc,vec2 darc,float d,float size,float seed,inout vec2 grad){
   float len=3.1*size;
   for(int k=0;k<2;k++){

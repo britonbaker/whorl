@@ -135,31 +135,6 @@ function stroke(c,pts,{level=0,e=.16,tone=1,line=.13,mark=0,id=0}={}){
   }
 }
 
-// Three box blurs make a near-Gaussian of standard deviation sigma texels.
-function blur(src,N,sigma){
-  const r=Math.max(1,Math.round(Math.sqrt(sigma*sigma/3+.25)-.5)),w=2*r+1
-  let a=Float32Array.from(src),b=new Float32Array(N*N)
-  for(let pass=0;pass<3;pass++){
-    for(let y=0;y<N;y++){
-      let sum=0
-      for(let x=-r;x<N;x++){
-        if(x+r<N)sum+=a[y*N+x+r]
-        if(x>r)sum-=a[y*N+x-r-1]
-        if(x>=0)b[y*N+x]=sum/w
-      }
-    }
-    for(let x=0;x<N;x++){
-      let sum=0
-      for(let y=-r;y<N;y++){
-        if(y+r<N)sum+=b[(y+r)*N+x]
-        if(y>r)sum-=b[(y-r-1)*N+x]
-        if(y>=0)a[y*N+x]=sum/w
-      }
-    }
-  }
-  return a
-}
-
 // A point at arc length s along a resampled path.
 function along(path,s){
   const n=path.length-1,f=clamp(s/path.span,0,1)*n,i=Math.min(n-1,Math.floor(f)),u=f-i,a=path[i],b=path[i+1]
@@ -272,7 +247,7 @@ function fold(c,rand,id,ctrl,{depth,bank,hair=1,round=.45,head=.12,tail=.3,fray=
   }
   const env=read('env'),loose=read('vary'),end=read('end')
   // Wider and shallower where the skin does not always fold on one line.
-  stroke(c,path.map(p=>({x:p.x,y:p.y,d:depth*p.env*p.end*(1-.12*p.vary),k:p.end,w:bank*(.62+.38*p.env)*(1+.22*p.vary)})),{level:0,e:round,id,tone:TROUGH[0],line:TROUGH[1]})
+  stroke(c,path.map(p=>({x:p.x,y:p.y,d:SINK*depth*p.env*p.end**2*(1-.12*p.vary),k:p.end,w:NARROW*bank*(.62+.38*p.env)*(1+.22*p.vary)})),{level:0,e:NARROW*round,id,tone:TROUGH[0],line:TROUGH[1]/NARROW})
   // The furrows in the fold are clefts: narrow, with walls about as steep
   // as the map can hold at this size. Steep walls are what make a fold
   // read on skin that faces the light, where the gentle banks of the
@@ -297,7 +272,11 @@ function fold(c,rand,id,ctrl,{depth,bank,hair=1,round=.45,head=.12,tail=.3,fray=
 // How far the valley mask of a furrow reaches, in bank widths, and the
 // strength and reach of a trough's. These set how close ridges run to a
 // fold before they thin.
-const LINE=.16,TROUGH=[.13,.3]
+// A fold's trough is drawn NARROW of the width it is given and SINK of the
+// depth, so a fold is a line in the surface, about as deep from the level
+// skin as it used to be from the raised bank beside it. Its parting of the
+// ridges keeps its width.
+const LINE=.16,TROUGH=[.13,.3],NARROW=.7,SINK=.62
 // Where the folds that reach the wrist run out, in chart Y: whole a few
 // millimetres up the palm, faint where they meet the first wrist crease
 // (about Y -1.5: the wrist joint sits 4 units below the wrist landmark
@@ -632,11 +611,11 @@ export function palmCreases({side='right',size=1024,width=1,length=1,depth=1,fin
     stroke(c,pts,{level:2,e:.03,tone:.6,line:.3,mark:.14})
   }
 
-  // Compose. Grooves within a level merge rather than stack. The skin a
-  // fold takes in comes back up beside it: adding a wide blur of the
-  // trough keeps the volume and gives the banks their swell.
+  // Compose. Grooves within a level merge rather than stack. The skin
+  // beside a fold stays level: a fold dips into the surface, and nothing
+  // rises beside it.
   const N=size,height=new Float32Array(N*N),valley=c.valley
-  const major=c.groove[0].map(Math.cbrt),swell=blur(major,N,5.2*c.scale)
+  const major=c.groove[0].map(Math.cbrt)
   // The troughs on their own, and which fold each texel belongs to
   // (1 distal, 2 proximal, 3 thenar and longitudinal). The shader deepens
   // each with pose.
@@ -645,7 +624,7 @@ export function palmCreases({side='right',size=1024,width=1,length=1,depth=1,fin
     const Y=100*(y+.5)/N-10,wy=sstep(-9,-5,Y)*sstep(88,80,Y)
     for(let x=0;x<N;x++){
       const X=100*(x+.5)/N-50,q=y*N+x,window=wy*sstep(48,41,Math.abs(X))
-      relief[q]=window*(swell[q]-major[q])
+      relief[q]=-window*major[q]
       owner[q]=c.groove[0][q]>1e-9?c.owner[q]/c.groove[0][q]:2
       lines[q]=window*Math.cbrt(c.groove[1][q]);net[q]=window*Math.cbrt(c.groove[2][q])
       valley[q]*=window

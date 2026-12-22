@@ -16,7 +16,8 @@ test('maps are deterministic and differ between hands',()=>{
   // The first commit of this repository proved the digit tiles byte-identical
   // to the Humanoit papillary source. They have since changed only where
   // ridge endings are tapered, and since then where each ending is drawn
-  // with its own exact field. These hashes lock the current output.
+  // with its own exact field. The thumb's tile also reaches further down.
+  // These hashes lock the current output.
   assert.equal(right.width,1680)
   assert.equal(right.height,1280)
   assert.equal(right.info.length,5)
@@ -26,7 +27,7 @@ test('maps are deterministic and differ between hands',()=>{
   assert.deepEqual(right.info.map(i=>i.family),['loop','loop','whorl','arch','loop'])
   assert.deepEqual(right.info.map(i=>i.signature),SNAPSHOT)
 })
-const SNAPSHOT=['f30aa271','ebf45a03','7f00df6c','d3e0d462','d2d244bc']
+const SNAPSHOT=['c5a675a2','ebf45a03','7f00df6c','d3e0d462','d2d244bc']
 
 test('every digit carries ridge slopes at the expected pitch',()=>{
   const tile=right.width/3,th=tile*8/7
