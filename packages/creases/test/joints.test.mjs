@@ -1,0 +1,389 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {addCreases,digitCreases,STYLES,JOINTS} from '../src/index.js'
+import {jointGLSL,jointDeclGLSL,footJoints} from '../src/joints.js'
+import {hand,bind,mesh,shader} from './fixture.mjs'
+
+const creases=addCreases(mesh(),{...bind(),layer:null})
+const {joints}=creases,{palm}=creases.hand
+// Joint positions come back in the palm frame; the fixture is in millimetres.
+const world=j=>[0,1,2].map(k=>palm.wrist[k]+j.at[0]*palm.across[k]+j.at[1]*palm.forward[k]+j.at[2]*palm.normal[k])
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
+const compile=m=>{const s=shader();m.material.onBeforeCompile(s,null);return s}
+
+test('every finger joint, the thumb and the wrist get a crease',()=>{
+  const count=k=>joints.filter(j=>j.style===k).length
+  assert.equal(joints.length,15)
+  assert.ok(joints.length<=JOINTS)
+  assert.equal(count('base'),4)
+  assert.equal(count('middle'),4)
+  assert.equal(count('tip'),5)
+  assert.equal(count('thumb'),1)
+  assert.equal(count('wrist'),1)
+})
+
+test('creases sit on the joints they belong to',()=>{
+  const chains=hand().landmarks.fingers
+  const middles=joints.filter(j=>j.style==='middle'),bases=joints.filter(j=>j.style==='base')
+  middles.forEach((j,i)=>assert.ok(dist(world(j),chains[i+1][1])<.5))
+  bases.forEach((j,i)=>{
+    // At the web: ahead of the knuckle, short of the next joint.
+    const [knuckle,pip]=chains[i+1],along=dist(world(j),knuckle)/dist(pip,knuckle)
+    assert.ok(along>=.3&&along<=.72,`finger ${i+1} base crease at ${along.toFixed(2)} of the first phalanx`)
+    assert.ok(Math.abs(j.hinge-dist(world(j),knuckle))<1e-6)
+  })
+  const wrist=joints.find(j=>j.style==='wrist')
+  assert.ok(wrist.at[1]<0&&wrist.at[1]>-12)
+})
+
+test('frames are unit, square and sized to the digit',()=>{
+  for(const j of joints){
+    const dot=j.axis[0]*j.up[0]+j.axis[1]*j.up[1]+j.axis[2]*j.up[2]
+    assert.ok(Math.abs(Math.hypot(...j.axis)-1)<1e-6&&Math.abs(Math.hypot(...j.up)-1)<1e-6&&Math.abs(dot)<1e-6)
+    assert.ok(j.up[2]>.9,'creases face the palm side')
+    assert.ok(j.range>2&&j.size>.5&&j.size<1.6)
+    if(j.style!=='wrist')assert.ok(j.radius>6&&j.radius<17,`radius ${j.radius}`)
+  }
+})
+
+test('two creases on one digit never overlap',()=>{
+  for(const a of joints)for(const b of joints){
+    if(a===b||a.style==='wrist'||b.style==='wrist')continue
+    const gap=dist(a.at,b.at),lined=Math.abs((b.at[0]-a.at[0])*a.axis[0]+(b.at[1]-a.at[1])*a.axis[1]+(b.at[2]-a.at[2])*a.axis[2])>.8*gap
+    if(lined)assert.ok(a.range+b.range<=gap+1e-6,`${a.range}+${b.range} over a gap of ${gap}`)
+  }
+})
+
+test('at rest the wrist creases are far fainter than a finger crease',()=>{
+  const main=k=>Math.max(...STYLES[k].lines.map(l=>l[1]))
+  const wrist=STYLES.wrist.lines,depths=wrist.map(l=>l[1])
+  // Thin, loose skin: the line nearest the palm reads, the rest barely.
+  for(const k of ['tip','middle','base','thumb'])assert.ok(depths[0]<.4*main(k),`wrist ${depths[0]} against ${main(k)}`)
+  assert.ok(wrist[0][0]>wrist[1][0]&&wrist[1][0]>wrist[2][0],'ordered from the palm down the forearm')
+  assert.ok(depths[1]<.5*depths[0]&&depths[2]<depths[1])
+  // None runs unbroken from side to side, and the further ones break up more.
+  const broken=wrist.map(l=>l[4])
+  assert.ok(broken[0]>.3&&broken[1]>broken[0]&&broken[2]>broken[1]&&broken[2]<1)
+  for(const k of ['tip','middle','base','thumb'])for(const l of STYLES[k].lines)assert.equal(l[4],undefined)
+  // Bent fully, the wrist comes up further than a finger does.
+  assert.equal(STYLES.wrist.gain,4)
+  assert.match(jointGLSL([STYLES.middle,STYLES.wrist],2),/if\(kind<0\.5\)\{gain=1\.5;[^}]*\}\s*else if\(kind<1\.5\)\{gain=4\.;/)
+})
+
+// The strips one style clears of ridges, read back from the shader it
+// generates: per line the half width that is fully clear, where the soft
+// edge ends, and the depth at which the strip is complete (all mm).
+function strips(style){
+  const src=jointGLSL([style],1),out=[]
+  for(const m of src.matchAll(/s(\d)=s;c\1=min\(1\.,d\/([\d.]+)\);[\s\S]*?part=max\(part,c\1\*\(1\.-smoothstep\(([\d.]+),([\d.]+)\+length\(ds\),abs\(s\+rag\)\)\)\);/g))
+    out[+m[1]]={full:+m[2],clear:+m[3],end:+m[4]}
+  const joins=[...src.matchAll(/part=max\(part,min\(c(\d),c(\d)\)\*\(1\.-smoothstep\(([\d.]+),([\d.]+),min\(s\1-s\2,([\d.]+)\*size\)\)\)\*step\(0\.,s\1\)\*step\(0\.,-s\2\)\);/g)]
+    .map(m=>({lower:+m[1],upper:+m[2],from:+m[3],to:+m[4],apart:+m[5]}))
+  return {src,lines:out,joins}
+}
+const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+// whorl-three keeps max(.08,1-1.4*valley) of its ridges: gone from 0.66 up.
+const GONE=.66,PITCH=.5
+
+test('every digit crease clears a strip of two or three ridges, however thin its line',()=>{
+  assert.ok(jointGLSL([STYLES.middle],1).includes('creasePart=max(creasePart,part);'))
+  for(const k of ['tip','middle','base','thumb']){
+    const {lines}=strips(STYLES[k])
+    assert.equal(lines.length,STYLES[k].lines.length)
+    lines.forEach(({full,clear,end},n)=>{
+      const [,depth]=STYLES[k].lines[n],name=`${k} line ${n}`
+      // Complete at rest, for a line as faint as any drawn here.
+      assert.ok(depth>=2*full,name)
+      // Fully clear over 1.1 mm for a main line, a little less for a faint one.
+      assert.ok(2*clear>=(depth<.3?.85:1.1)&&2*clear<=1.3,`${name}: ${2*clear} mm clear`)
+      // A soft edge of about 0.3 mm each side.
+      assert.ok(end-clear>=.25&&end-clear<=.4,name)
+      // Two ridges or more are gone, as whorl-three reads the strip.
+      let gone=0
+      while(1-smooth(clear,end,gone)>GONE)gone+=.005
+      assert.ok(2*gone>=2*PITCH,`${name}: ${(2*gone).toFixed(2)} mm of ridges gone`)
+    })
+    // The width does not come from the drawn line: main lines of
+    // different bank widths clear the same strip.
+    const main=lines.filter((_,n)=>STYLES[k].lines[n][1]>=.3)
+    for(const l of main)assert.deepEqual(l,main[0])
+  }
+})
+
+test('two lines of a joint that run close share one strip, and others keep three ridges between them',()=>{
+  for(const k of ['tip','middle','base','thumb']){
+    const {lines,joins}=strips(STYLES[k]),offs=STYLES[k].lines.map(l=>l[0])
+    // One join per pair of neighbours along the digit.
+    assert.equal(joins.length,offs.length-1)
+    for(const {lower,upper,from,to,apart} of joins){
+      assert.ok(offs[upper]>offs[lower])
+      assert.equal(apart,+(offs[upper]-offs[lower]).toFixed(5))
+      for(const n of offs.keys())assert.ok(!(offs[n]>offs[lower]&&offs[n]<offs[upper]),'neighbours')
+      // Kept apart: what stands between two strips once their edges end.
+      const between=to-lines[lower].end-lines[upper].end
+      assert.ok(between>=3*PITCH-.1,`${k}: ${between.toFixed(2)} mm between strips at ${to} mm`)
+      // Joined: under the lower bound nothing is left of the ridges between.
+      assert.ok(from>=2.5&&from<to)
+    }
+  }
+  // The two lines of an end joint are a sliver apart, so they join.
+  const tip=strips(STYLES.tip).joins[0]
+  assert.ok(tip.apart<tip.from)
+})
+
+test('the wrist parts ridges no more than it did, and carries no cleft',()=>{
+  const {src,lines}=strips(STYLES.wrist)
+  assert.equal(lines.length,3)
+  for(const [n,{full,clear,end}] of lines.entries()){
+    // At rest the strip only thins the ridges: it never reaches what clears them.
+    assert.ok(STYLES.wrist.lines[n][1]/full<GONE)
+    assert.ok(2*clear<.25&&end<.45)
+  }
+  assert.ok(!src.includes('creaseCleft('))
+  // Its edge wanders in proportion, so a narrow strip stays on its line.
+  assert.match(src,/float rag=0\.16\d*\*size\*/)
+})
+
+test('a fine sharp line runs along the bottom of each digit crease',()=>{
+  for(const k of ['tip','middle','base','thumb']){
+    const src=jointGLSL([STYLES[k]],1)
+    assert.equal(src.match(/creaseCleft\(s,ds,arc,darc,1\.\*creaseCleftDepth\(d\),size,/g).length,STYLES[k].lines.length)
+  }
+  // Depth of the cleft in a crease d mm deep, as the shader works it out.
+  const cleft=+jointDeclGLSL.match(/#define CLEFT ([\d.]+)/)[1]
+  assert.ok(jointDeclGLSL.includes('float creaseCleftDepth(float d){return CLEFT*sqrt(min(1.,d/.5))*min(1.,d/.05);}'))
+  const depth=d=>cleft*Math.sqrt(Math.min(1,d/.5))*Math.min(1,d/.05)
+  // Under a tenth of a millimetre in a main line, less in a faint one, none where there is no crease.
+  assert.ok(depth(.5)>=.05&&depth(.5)<=.1)
+  assert.ok(depth(.14)<.6*depth(.5)&&depth(.14)>.02)
+  assert.equal(depth(0),0)
+  // It is relief only: it adds to the slope and to nothing that tints.
+  const body=jointDeclGLSL.slice(jointDeclGLSL.indexOf('void creaseCleft('))
+  assert.ok(body.includes('grad+=')&&!body.includes('fold'))
+  // A style can turn it off or scale it.
+  assert.ok(!jointGLSL([{...STYLES.tip,cleft:0}],1).includes('creaseCleft('))
+  assert.ok(jointGLSL([{...STYLES.tip,cleft:.5}],1).includes('0.5*creaseCleftDepth(d)'))
+})
+
+// What a host that thins its ridges along a ramp is asked for, read back
+// from the shader: per line a function of the distance from the line (mm).
+function asks(style){
+  const src=jointGLSL([style],1),out=[]
+  for(const m of src.matchAll(/float x=max\(0\.,abs\(s\)-([\d.]+)\),fw=length\(ds\),t=min\(1\.,x\/\(([\d.]+)\+fw\)\),v=x\/\(([\d.]+)\+fw\),u=x\/\(([\d.]+)\+fw\);\s*part=max\(part,([\d.]+)\*c(\d)\*\(1\.-t\*t\)\*\(1\.-t\*t\)\*\(([\d.]+)\/\(1\.\+v\*v\)\+([\d.]+)\/\(1\.\+u\*u\)\)\);/g)){
+    const [core,reach,near,far,peak,n,fast,slow]=m.slice(1).map(Number)
+    const ask=d=>{const x=Math.max(0,Math.abs(d)-core),t=Math.min(1,x/reach),v=x/near,u=x/far;return peak*(1-t*t)**2*(fast/(1+v*v)+slow/(1+u*u))}
+    out[n]={core,reach,peak,fast,slow,ask,out:level=>{let d=0;while(ask(d)>level)d+=.002;return d}}
+  }
+  return {src,lines:out}
+}
+
+test('a host that thins its ridges is asked with soft shoulders: a narrow core, then a long ramp',()=>{
+  for(const k of ['tip','middle','base','thumb']){
+    const {src,lines}=asks(STYLES[k])
+    assert.equal(lines.length,STYLES[k].lines.length)
+    // The soft ask and the clear strip are two branches of one switch.
+    assert.ok(src.includes('if(creaseTaper>.5){')&&src.includes('}else{'))
+    lines.forEach(({core,reach,peak,fast,slow,ask,out},n)=>{
+      const main=STYLES[k].lines[n][1]>=.3,name=`${k} line ${n}`
+      assert.ok(Math.abs(fast+slow-1)<1e-6,name)
+      // Full over the groove alone: a core well under half a millimetre.
+      assert.equal(ask(0),peak)
+      assert.equal(ask(core),peak)
+      assert.equal(peak,main?1:.8)
+      assert.ok(2*core>=.15&&2*core<=.5,`${name}: core ${2*core} mm`)
+      // It only falls from there, to nothing at its reach, with no step.
+      for(let d=core;d<core+reach;d+=.01){
+        const a=ask(d),b=ask(d+.01)
+        assert.ok(b<=a+1e-9&&a-b<.035,`${name} at ${d.toFixed(2)} mm`)
+      }
+      assert.equal(ask(core+reach),0)
+      assert.equal(ask(core+reach+1),0)
+      // Level at both ends: no kink where the core ends or the ramp does.
+      assert.ok(peak-ask(core+.01)<.003*peak,name)
+      assert.ok(ask(core+reach-.02)<.001,name)
+      // whorl-three (contract 5): a ridge is gone from about 0.8, a low
+      // narrow top at 0.5, and starts to thin at 0.1. No more than a
+      // millimetre of skin is bare, and the thinning runs on well past it.
+      assert.ok(2*out(.8)<=1,`${name}: ${(2*out(.8)).toFixed(2)} mm bare`)
+      assert.ok(2*out(.5)<=1.05,`${name}: ${(2*out(.5)).toFixed(2)} mm to a low top`)
+      if(main){
+        assert.ok(out(.1)-out(.5)>=.8,`${name}: thins over ${(out(.1)-out(.5)).toFixed(2)} mm`)
+        assert.ok(out(.1)>=1.2&&out(.1)<=1.6,`${name}: ${out(.1).toFixed(2)} mm`)
+      }
+    })
+    // Main lines of different bank widths ask alike.
+    const main=lines.filter((_,n)=>STYLES[k].lines[n][1]>=.3)
+    for(const l of main)assert.deepEqual([l.core,l.reach,l.fast],[main[0].core,main[0].reach,main[0].fast])
+  }
+})
+
+test('two soft asks that overlap take the larger, and close lines keep ridges between them',()=>{
+  for(const k of ['tip','middle','base','thumb']){
+    const {src,lines}=asks(STYLES[k]),offs=STYLES[k].lines.map(l=>l[0])
+    // max, never a sum.
+    assert.equal(src.match(/part=max\(part,[\d.]+\*c\d\*\(1\.-t\*t\)/g).length,lines.length)
+    assert.ok(!/part\+=/.test(src))
+    // The rule that joins two clear strips is for the other kind of host.
+    const joins=src.indexOf('part=max(part,min(c'),gate=src.lastIndexOf('if(creaseTaper<.5){',joins)
+    assert.ok(joins>0&&gate>0&&!src.slice(gate,joins).includes('}'))
+    // Halfway between two neighbours the ask is low: the ridges there are thinned, not cleared.
+    const order=[...offs.keys()].sort((a,b)=>offs[a]-offs[b])
+    for(let i=1;i<order.length;i++){
+      const a=order[i-1],b=order[i],mid=(offs[b]-offs[a])/2
+      const most=Math.max(lines[a].ask(mid),lines[b].ask(mid))
+      assert.ok(most<.3,`${k}: ${most.toFixed(2)} halfway between lines ${(2*mid).toFixed(1)} mm apart`)
+    }
+  }
+})
+
+test('the wrist asks a ridge-thinning host for no more than it asks any other',()=>{
+  const {lines}=asks(STYLES.wrist)
+  assert.equal(lines.length,3)
+  for(const [n,l] of lines.entries()){
+    // At rest it reaches about half: a ridge is thinned there, not cleared.
+    assert.equal(l.peak,1)
+    assert.ok(STYLES.wrist.lines[n][1]/.3<.6)
+    assert.ok(l.out(.5)<.25&&l.core+l.reach<.6)
+  }
+})
+
+test('each bank of a digit crease is rounded and ends level with the skin',()=>{
+  const bank=+jointDeclGLSL.match(/#define BANK ([\d.]+)/)[1],rise=+jointDeclGLSL.match(/#define RISE ([\d.]+)/)[1]
+  const body=jointDeclGLSL.slice(jointDeclGLSL.indexOf('void creaseLine('),jointDeclGLSL.indexOf('void creaseWrinkle('))
+  assert.ok(body.includes('k=max(0.,1.-r/(BANK*w)),g=RISE*d/w*k*k*k;'))
+  // Slope of the bank s mm from the line, for a line d deep with banks w wide.
+  const slope=(s,d,w)=>rise*d/w*Math.max(0,1-s/(bank*w))**3
+  for(const k of ['tip','middle','base','thumb'])for(const [,d,w] of STYLES[k].lines){
+    const edge=bank*w
+    // Steepest beside the line, easing all the way out.
+    for(let s=0;s<edge;s+=.02)assert.ok(slope(s+.02,d,w)<slope(s,d,w))
+    // Level where it meets the skin, and no crease there: the slope arrives at zero without a step.
+    assert.equal(slope(edge,d,w),0)
+    assert.ok(slope(edge-.05,d,w)<.001*slope(0,d,w)+1e-4)
+    // Not a tilted ribbon of one tone: halfway out the bank has an eighth of its slope.
+    assert.ok(Math.abs(slope(edge/2,d,w)/slope(0,d,w)-.125)<1e-9)
+    // No steeper beside the line than a wall the shading can hold.
+    assert.ok(slope(0,d,w)<.6)
+    // The bank sits inside the shoulder of the soft ask.
+    const reach=asks(STYLES[k]).lines[0]
+    assert.ok(edge<reach.core+reach.reach)
+  }
+  // Slack-skin wrinkles keep their long soft tails, and so do the lines of the wrist.
+  const src=jointGLSL([STYLES.middle],1)
+  assert.ok(/creaseWrinkle\(s,ds,\(/.test(src))
+  assert.equal(src.match(/creaseLine\(s,ds,d,/g).length,3)
+  const wrist=jointGLSL([STYLES.wrist],1)
+  assert.equal(STYLES.wrist.round,false)
+  assert.equal(wrist.match(/creaseWrinkle\(s,ds,d,/g).length,3)
+  assert.ok(!wrist.includes('creaseLine(s,ds,d,'))
+  assert.ok(jointDeclGLSL.includes('void creaseWrinkle(')&&jointDeclGLSL.slice(jointDeclGLSL.indexOf('void creaseWrinkle(')).includes('exp(-(r-e)/w)'))
+})
+
+// Not a hand: five digits in a row with a short first one, an ankle, and
+// styles of their own. Positions are borrowed from the fixture mesh so
+// there is skin to measure.
+function paw(){
+  const {fingers,normal}=hand().landmarks
+  const digits=[
+    {joints:fingers[1].slice(0,2),tip:fingers[1][2],root:.5,styles:['pad']},
+    ...[2,3,4].map(i=>({joints:fingers[i].slice(0,3),tip:fingers[i][3],root:'web',styles:['knuckle','pad']})),
+    {joints:[fingers[0][0],fingers[0][1],fingers[0][2]],styles:[{style:'knuckle',girth:1.3},{style:'pad',shift:0}]}
+  ]
+  const styles={pad:{lines:[[0,.4,1.2,.01]],back:1},knuckle:{lines:[[-1,.5,1.4,0],[1,.3,1,0]],gain:2.5,wrap:[.6,1.2]},
+    ankle:{lines:[[0,.2,.8,0,.5]],gain:3,wrap:[.7,1.3],reach:10}}
+  return {digits,styles,normal}
+}
+
+test('any list of digits gets a crease round each joint',()=>{
+  const {digits,styles,normal}=paw()
+  const list=digitCreases(digits,{face:normal,unitsPerMM:1,geometry:hand().geometry,styles:{...STYLES,...styles}})
+  // A root crease where asked, and one crease for every joint after the first.
+  assert.deepEqual(list.map(j=>j.style),['base','pad','base','knuckle','pad','base','knuckle','pad','base','knuckle','pad','knuckle','pad'])
+  for(const j of list){
+    assert.ok(Math.abs(Math.hypot(...j.axis)-1)<1e-9&&j.radius>=4)
+    assert.ok(Math.abs(j.axis[0]*j.up[0]+j.axis[1]*j.up[1]+j.axis[2]*j.up[2])<1e-9)
+  }
+  // The first digit's crease sits on its second joint; a shifted one sits back from it.
+  assert.ok(dist(list[1].at,digits[0].joints[1])<1e-9)
+  assert.ok(dist(list[4].at,digits[1].joints[2])<1e-9)
+  assert.ok(Math.abs(list[0].hinge-.5*dist(digits[0].joints[0],digits[0].joints[1]))<1e-9)
+  // Seeds differ, so no two creases wander alike.
+  assert.equal(new Set(list.map(j=>j.seed)).size,list.length)
+  assert.throws(()=>digitCreases([{joints:[[0,0,0]]}],{face:normal}))
+  assert.throws(()=>digitCreases(digits,{}))
+  assert.throws(()=>digitCreases([{joints:digits[1].joints,styles:['nope']}],{face:normal}))
+})
+
+test('a mesh that is not a hand takes its own frame, joints and styles',()=>{
+  const {digits,styles,normal}=paw(),{palm}=creases.hand,m=mesh()
+  // Any origin and three unit axes will do for a frame.
+  const frame={wrist:palm.wrist,across:palm.across,forward:palm.forward,normal:palm.normal,width:1,length:1,offset:0}
+  const list=[...digitCreases(digits,{face:normal,unitsPerMM:1,geometry:m.geometry,styles:{...STYLES,...styles}}),
+    {style:'ankle',at:palm.wrist,axis:palm.forward,radius:25,range:15,size:1}]
+  const foot=addCreases(m,{hand:{unitsPerMM:1,palm:frame},layer:null,joints:list,styles})
+  assert.equal(foot.joints.length,14)
+  assert.equal(foot.layer,null)
+  const s=compile(m),f=s.fragmentShader
+  // The shader is written for these joints and these styles, however many.
+  assert.equal(s.uniforms.creaseJointCount.value,14)
+  assert.equal(s.uniforms.creaseJointAt.value.length,14)
+  assert.ok(f.includes('uniform vec4 creaseJointInfo[14];')&&f.includes('for(int i=0;i<14;i++)'))
+  assert.equal(f.match(/gain=[\d.]+;wrap=/g).length,4,'base, pad, knuckle and ankle')
+  assert.ok(f.includes('gain=2.5;wrap=vec2(0.6,1.2);side=vec2(1.05,1.5);rows=0.;')&&f.includes('gain=3.;wrap=vec2(0.7,1.3);side=vec2(1.05,1.5);rows=0.;'))
+  // Styles are numbered in the order the joints use them.
+  assert.deepEqual([...new Set(foot.joints.map(j=>j.style))],['base','pad','knuckle','ankle'])
+  foot.joints.forEach(j=>assert.equal(j.kind,['base','pad','knuckle','ankle'].indexOf(j.style)))
+  assert.equal(foot.joints.at(-1).reach,10)
+  // Pose loads work the same way.
+  foot.update()
+  assert.equal(foot.loads.joints.length,14)
+  foot.dispose()
+})
+
+test('a joint list can be longer than a hand needs, up to a limit',()=>{
+  const {normal,fingers}=hand().landmarks,m=mesh()
+  const digit=i=>({joints:fingers[1+i%4].slice(0,3),root:.5,seed:i})
+  const many=addCreases(m,{...bind(),layer:null,joints:digitCreases([0,1,2,3,4,5,6].map(digit),{face:normal,unitsPerMM:1})})
+  assert.equal(many.joints.length,21)
+  assert.ok(compile(m).fragmentShader.includes('creaseJointInfo[21]'))
+  many.dispose()
+  const none=addCreases(m,{...bind(),layer:null,joints:[]})
+  assert.equal(none.joints.length,0)
+  assert.ok(compile(m).fragmentShader.includes('creaseJointInfo[1]'))
+  none.dispose()
+  const tooMany=digitCreases(Array.from({length:12},(_,i)=>digit(i)),{face:normal,unitsPerMM:1})
+  assert.equal(tooMany.length,36)
+  assert.throws(()=>addCreases(m,{...bind(),layer:null,joints:tooMany}),/at most 32/)
+  assert.throws(()=>addCreases(m,{...bind(),layer:null,joints:[{style:'nope',at:[0,0,0],axis:[0,1,0],radius:8}]}),/style/)
+  assert.throws(()=>addCreases(m,{...bind(),layer:null,joints:[{style:'tip',at:[0,0,0],axis:[0,1,0]}]}),/radius/)
+  assert.ok(!m.geometry.hasAttribute('creaseRest'),'a refused bind leaves nothing behind')
+})
+
+test('a foot gets two creases a toe: under the bulb and where the toe meets the ball',()=>{
+  // Five toes as whorl-three describes them: the base joint, a middle
+  // point, and the joint before the pad. The sole faces down.
+  const toes=[0,1,2,3,4].map(i=>{const x=-24+12*i,far=40-4*i;return [[x,20,100],[x,10,100+.6*far],[x,8,100+far]]})
+  const foot={unitsPerMM:1,part:'foot',landmarks:{wrist:[0,0,-50],normal:[0,-1,0],fingers:toes}}
+  const list=footJoints(null,foot)
+  assert.equal(list.length,10)
+  assert.deepEqual(list.map(j=>j.style),toes.flatMap(()=>['ball','toe']))
+  toes.forEach(([base,middle,last],i)=>{
+    const [root,fold]=[list[2*i],list[2*i+1]]
+    // The fold under the bulb: half way between the last two points.
+    assert.ok(dist(fold.at,[0,1,2].map(k=>.5*(middle[k]+last[k])))<1e-9)
+    // The other lies between the base joint and that fold, nearer the fold.
+    const whole=dist(base,fold.at),along=dist(base,root.at)
+    assert.ok(along>.45*whole-1e-9&&along<.82*whole+1e-9,`toe ${i}: root crease ${(along/whole).toFixed(2)} of the way`)
+    assert.ok(Math.abs(dist(base,root.at)+dist(root.at,fold.at)-whole)<1e-6,'on the line between them')
+    // Both fold on the sole side.
+    for(const j of [root,fold])assert.ok(j.up[1]<-.8,`up is ${j.up}`)
+  })
+  // The big toe bends once, like the rest here: no third crease, no heel.
+  assert.ok(!list.some(j=>j.style==='wrist'||j.style==='middle'||j.style==='thumb'))
+  // Neither reaches as far round the side as a finger crease: toes touch.
+  assert.ok(STYLES.toe.wrap[1]<1.3&&STYLES.ball.wrap[1]<1.3)
+  // A web crease keeps to its usual limits and style unless told otherwise.
+  const plain=digitCreases([{joints:toes[0],root:'web'}],{face:[0,-1,0],unitsPerMM:1})
+  assert.ok(Math.abs(dist(toes[0][0],plain[0].at)/dist(toes[0][0],toes[0][1])-.51)<.01)
+  assert.equal(plain[0].style,'base')
+})

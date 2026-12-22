@@ -1,0 +1,194 @@
+import {Vector3} from 'three'
+import {padShape,chartAt} from './pads.js'
+import {ramp} from './volume.js'
+import {partNamed} from './parts.js'
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
+const point=p=>p?.isVector3?p.clone():new Vector3(...p)
+
+// Positions are in mesh-local bind space. The normal points out of the palm.
+
+export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part='hand'){
+  const shape=partNamed(part)
+  const {position,normal}=geometry.attributes
+  if(!normal||!position||!(unitsPerMM>0))throw TypeError('Expected positions, normals and positive unitsPerMM')
+  const scale=p=>point(p).divideScalar(unitsPerMM)
+  const wrist=scale(landmarks.wrist),face=point(landmarks.normal).normalize()
+  const chains=landmarks.fingers.map(f=>f.map(scale))
+  const last=chains.length-1-Number(!!landmarks.secondThumb)
+  if(last<4||chains.length>8)throw RangeError('Expected four to seven fingers plus the primary thumb')
+  // A thumb stands apart and is left out of the span. Toes are all in a row.
+  const first=shape.opposed?1:0,G=shape.region
+  const across=chains[last][0].clone().sub(chains[first][0]).projectOnPlane(face)
+  const mid=chains[first][0].clone().lerp(chains[last][0],.5)
+  const forward=mid.clone().sub(wrist).projectOnPlane(face)
+  let width,palm
+  if(shape.axis==='root'){
+    // A long pad: trust the line from the root to the middle of the digit
+    // bases, and measure the span square to it.
+    palm=forward.length()/shape.reach
+    forward.normalize()
+    width=across.projectOnPlane(forward).length()/shape.span
+    across.normalize()
+  }else{
+    // A hand: trust the line through the knuckles.
+    width=across.length()/shape.span
+    across.normalize()
+    palm=forward.projectOnPlane(across).length()/shape.reach
+    forward.normalize()
+  }
+  if(![width,palm].every(v=>v>.25&&v<4)||face.lengthSq()<.9)
+    throw RangeError('Check palm normal, rest landmarks and unit scale')
+  const profile={...(landmarks.secondThumb?{secondThumb:true}:{}),part,width,palm,size:185*palm,depth:width,wrist:Math.sqrt(width),digits:[],anatomy:{pads:1,knuckles:1}}
+  const digits=[],pads=chains.map(([base,pip,dip,end],index)=>{
+    const d=!shape.opposed?Math.round(4*index/last):index>last||index===0?0:1+Math.round(3*(index-1)/(last-1))
+    const lone=shape.opposed&&!d
+    const slot=index<5?index:index+1
+    const shaft=dip.distanceTo(pip)
+    if(shaft<3)throw RangeError('Coincident joints')
+    const s=clamp(shaft/shape.shaft[d],.55,1.65)
+    let R=shape.radius[d]*Math.sqrt(s)
+    const axis=(end??dip).clone().sub(end?dip:pip).normalize()
+    const outward=face.clone().projectOnPlane(axis).normalize()
+    const lateral=axis.clone().cross(outward)
+    // Fit the cross section instead of assuming a long finger is also wide.
+    const ring=[],q=new Vector3()
+    for(let i=0;i<position.count;i++){
+      if(!include(i))continue
+      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
+      const z=q.dot(axis)
+      if(z<0||z>shaft*.45)continue
+      const x=q.dot(lateral),y=q.dot(outward)
+      if(Math.hypot(x,y)<14*R)ring.push([x,y])
+    }
+    if(ring.length>=18){
+      const extent=j=>{
+        const values=ring.map(v=>v[j]).sort((a,b)=>a-b)
+        const lo=values[Math.floor(.08*values.length)],hi=values[Math.floor(.92*values.length)]
+        return [(hi+lo)/2,(hi-lo)/2]
+      }
+      const [x,rx]=extent(0),[y,ry]=extent(1)
+      if(rx>3&&ry>3){
+        R=clamp((rx+ry)/15.4,.8*R,1.42*R)
+        dip.addScaledVector(lateral,clamp(x,-3,3)).addScaledVector(outward,clamp(y,-3,3))
+      }
+    }
+    const len=end?Math.max(5,dip.distanceTo(end)-5*R):shape.pad[d]*s
+    profile.digits.push(s)
+    const b={d,slot,R,len,frames:[{length:shaft},{}]}
+    digits.push(b)
+    const p=padShape(b,profile)
+    return {slot,d,lone,dip,axis,outward,lateral,chain:[base,pip,dip],line:[base,pip,dip,dip.clone().addScaledVector(axis,p.len)],p}
+  })
+  const offset=mid.clone().sub(wrist).dot(across)
+  // The lower finger segments ride on the palm chart. Give the ridge
+  // grower each finger's line on that chart so it can run ridges across it.
+  const flat=p=>{const q=p.clone().sub(wrist);return [(q.dot(across)-offset)/width,q.dot(forward)/palm]}
+  profile.shafts=pads.filter(f=>!f.lone).map(f=>f.chain.map(flat))
+  // How far a point is from a digit's line. `away` is left pointing from
+  // the line to the point.
+  const ab=new Vector3(),ap=new Vector3(),away=new Vector3()
+  const reach=(p,chain)=>{
+    let best=Infinity
+    for(let s=0;s<chain.length-1;s++){
+      ab.subVectors(chain[s+1],chain[s]);ap.subVectors(p,chain[s])
+      const t=clamp(ap.dot(ab)/ab.lengthSq(),0,1)
+      const far=ap.addScaledVector(ab,-t).length()
+      if(far<best){best=far;away.copy(ap)}
+    }
+    return best
+  }
+  const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],skin=[]
+  for(let i=0;i<position.count;i++){
+    if(!include(i))continue
+    v.fromBufferAttribute(position,i).divideScalar(unitsPerMM)
+    if(v.distanceToSquared(wrist)>(palm*G.far)**2)continue
+    n.fromBufferAttribute(normal,i).normalize()
+    // Skin belongs to the digit whose surface it lies nearest: the distance
+    // to the digit's line, less its thickness. Where digits touch, that is
+    // a close call, and the skin's facing settles it: skin faces straight
+    // away from the line of its own digit, and across or toward the line of
+    // its neighbour. Count each bit of turning away as millimetres further
+    // off. Only the owner's pad chart may take the skin: short fat digits
+    // packed in a row would otherwise print on each other.
+    let owner,nearest=Infinity
+    for(const pad of pads){
+      const far=reach(v,pad.line)
+      const r=far-7.5*pad.p.R+6*(1-(far>1e-6?n.dot(away)/far:1))
+      if(r<nearest){nearest=r;owner=pad}
+    }
+    let best=Infinity,sample
+    for(const pad of pads){
+      if(pad!==owner)continue
+      const {slot,lone,dip,axis,outward,lateral,p}=pad
+      q.copy(v).sub(dip)
+      const t=q.dot(axis),x=q.dot(lateral),y=q.dot(outward)
+      const dist=Math.hypot(x,y,Math.max(0,t-p.len))/p.R
+      if(t<-.49*p.shaft||dist>G.girth[0]||dist>=best||y<-.8)continue
+      // A finger's pad chart hands over to the palm chart just above the
+      // middle of the segment. The thumb has nothing below it and fades.
+      const mask=ramp(-.49*p.shaft,(lone?-.1:-.38)*p.shaft,t)*ramp(-.1,.45,n.dot(outward))*ramp(G.girth[0],G.girth[1],dist)
+      if(!mask)continue
+      chartAt(uv,0,p,1.56*x/p.R,-1.56*y/p.R,113+t*(t<0?51/p.shaft:31/p.len),mask)
+      sample=[i,slot,...uv];best=dist
+    }
+    if(!sample){
+      q.copy(v).sub(wrist)
+      const x=(q.dot(across)-offset)/width,y=q.dot(forward)/palm
+      // A cupped thumb mound can project well beyond the centre plane.
+      // Ease the front cutoff on the thumb side, keeping the dorsal guard.
+      const lift=G.lift??[0,0,0,0,0,0]
+      const mound=G.lift?ramp(lift[0],lift[1],landmarks.secondThumb?Math.abs(x):-x)*ramp(lift[2],lift[3],y):0
+      const z=q.dot(face)/width
+      // Fingers: within reach of a finger's line, up to its pad chart.
+      let finger=0
+      if(y>G.digits[0])for(const {lone,dip,axis,chain,p} of pads){
+        if(lone)continue
+        const t=q.copy(v).sub(dip).dot(axis)
+        // The joint centres lie toward the back of the finger, and the
+        // lowest segment is the thickest: allow for both.
+        finger=Math.max(finger,ramp(19,14,reach(v,chain)/p.R)*ramp(-.49*p.shaft,-.58*p.shaft,t))
+      }
+      // The palm proper has its edges and the back of the hand to stop it,
+      // so a steep slope inside it, as on the thumb mound, still counts.
+      // A finger is round and has only its facing to end the chart.
+      const facing=n.dot(face)
+      const region=Math.max(ramp(G.side[0],G.side[1],Math.abs(x))*ramp(G.top[0],G.top[1],y)*ramp(.02,.22,facing),
+        finger*ramp(G.digits[1],G.digits[2],y)*ramp(.05,.4,facing))
+      // Z is measured from the wrist joint, which sits well inside the arm:
+      // the pads of the palm stand some way in front of it.
+      const m=ramp(G.root[0],G.root[1],y)*region*ramp(G.back[0],G.back[1],z)*ramp(G.front[0]+lift[4]*mound,G.front[1]+lift[5]*mound,z)
+      if(m)sample=[i,5,.5+x*.01,.1+y*.01,m]
+    }
+    if(sample)samples.push(sample)
+    // The print chart stops at the pad. Continue the tissue around the
+    // dorsal side and the proximal phalanges without painting them.
+    q.copy(v).sub(wrist)
+    const along=q.dot(forward)/palm
+    const S=G.skin
+    const edge=ramp(S[0],S[1],along)*ramp(S[2],S[3],along)*ramp(S[4],S[5],Math.abs(q.dot(across))/width)
+      *ramp(S[6],S[7],Math.abs(q.dot(face))/width)
+    if(sample||edge>0)skin.push(sample?[...sample.slice(0,4),Math.max(sample[4],edge)]:[i,n.dot(face)>0?0:-1,.5,.5,edge])
+  }
+  if(!samples.length)throw Error('No palm-facing vertices. Check landmarks and palm normal.')
+  // The palm chart, in mesh-local units, for layers that share this fit.
+  const back=v=>v.clone().multiplyScalar(unitsPerMM).toArray()
+  const frame={wrist:back(wrist),across:across.toArray(),forward:forward.toArray(),normal:face.toArray(),
+    width,length:palm,offset}
+  return {samples,profile,digits,skin,frame}
+}
+
+// The palm chart is a canonical 100 by 100 palm. X runs across the hand,
+// negative toward the thumb; Y runs from the wrist (0) toward the fingers.
+// 60 units span the index to little knuckles, 75 reach from the wrist to
+// that knuckle line. Z is millimetres out of the palm, scaled like X.
+export function palmCoords(hand,p){
+  const {wrist,across,forward,normal,width,length,offset}=hand.palm
+  const q=point(p).sub(point(wrist)).divideScalar(hand.unitsPerMM)
+  return [(q.dot(point(across))-offset)/width,q.dot(point(forward))/length,q.dot(point(normal))/width]
+}
+export function palmPoint(hand,[x,y,z=0]){
+  const {wrist,across,forward,normal,width,length,offset}=hand.palm
+  return point(wrist).addScaledVector(point(across),(x*width+offset)*hand.unitsPerMM)
+    .addScaledVector(point(forward),y*length*hand.unitsPerMM)
+    .addScaledVector(point(normal),z*width*hand.unitsPerMM)
+}

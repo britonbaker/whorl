@@ -1,0 +1,53 @@
+{
+  "name": "whorl-three",
+  "version": "0.3.0",
+  "description": "Procedural fingerprints and palm prints for Three.js hand meshes.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./dist/whorl.js",
+    "./source": "./src/index.js",
+    "./trace": "./src/trace.js"
+  },
+  "files": [
+    "dist/whorl.js",
+    "src",
+    "docs/*.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "demo": "node scripts/serve.mjs",
+    "shots": "node scripts/shots.mjs",
+    "sheet": "node scripts/sheet.mjs",
+    "prepare": "node scripts/build.mjs"
+  },
+  "peerDependencies": {
+    "three": ">=0.181.2 <0.189.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.49.0",
+    "three": "^0.188.0"
+  },
+  "keywords": [
+    "three",
+    "threejs",
+    "fingerprint",
+    "hand",
+    "skin",
+    "procedural",
+    "shader"
+  ],
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/britonbaker/whorl.git",
+    "directory": "packages/ridges"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

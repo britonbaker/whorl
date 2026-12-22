@@ -1,0 +1,75 @@
+// Runs inside the map worker and, for palm layers, on the main thread.
+// No Three.js here.
+import {atlas,grow,palmField} from './pads.js'
+import {grainTile} from './grain.js'
+
+// The atlas is three tiles wide. Digits take a tile each; the palm takes
+// the square tile at column 2 of the second row.
+export const palmTile=width=>{const tile=width/3;return {tile,row:tile*8/7,col:2*tile}}
+
+// Height gradient in mm per texel, with a signed square-root encoding.
+const SLOPE=.11
+const encode=x=>128+Math.round(127*Math.sign(x)*Math.sqrt(Math.min(1,Math.abs(x)/SLOPE)))
+
+// A palm layer is relief from another package, drawn on the palm chart.
+// See docs/layers.md. Resample it to the tile so its size is free.
+export function readLayer(layer,tile){
+  if(!layer)return null
+  const {size,height,valley}=layer
+  if(!Number.isInteger(size)||size<8||size>4096)throw RangeError('Palm layer size must be an integer from 8 to 4096')
+  if(!(height instanceof Float32Array)||height.length!==size*size)throw TypeError('Palm layer height must be a Float32Array of size*size millimetres')
+  if(valley&&valley.length!==size*size)throw TypeError('Palm layer valley must hold size*size values from 0 to 1')
+  const out={height:new Float32Array(tile*tile),valley:new Float32Array(tile*tile)}
+  const scale=size/tile
+  for(let y=0;y<tile;y++){
+    const fy=Math.min(size-1,Math.max(0,(y+.5)*scale-.5)),y0=Math.floor(fy),y1=Math.min(size-1,y0+1),ty=fy-y0
+    for(let x=0;x<tile;x++){
+      const fx=Math.min(size-1,Math.max(0,(x+.5)*scale-.5)),x0=Math.floor(fx),x1=Math.min(size-1,x0+1),tx=fx-x0
+      const mix=a=>(a[y0*size+x0]*(1-tx)+a[y0*size+x1]*tx)*(1-ty)+(a[y1*size+x0]*(1-tx)+a[y1*size+x1]*tx)*ty
+      const q=y*tile+x,h=mix(height)
+      if(!Number.isFinite(h))throw RangeError('Palm layer height must be finite')
+      out.height[q]=h
+      if(valley)out.valley[q]=Math.min(1,Math.max(0,mix(valley)))
+    }
+  }
+  return out
+}
+
+// Write the palm tile: R valley, BA height gradient of the layer. The palm
+// ridges are drawn by the shader and flatten inside the layer's valleys.
+export function packPalm(packed,width,layer){
+  const {tile,row,col}=palmTile(width)
+  const fit=readLayer(layer,tile)
+  for(let y=0;y<tile;y++)for(let x=0;x<tile;x++){
+    const q=y*tile+x,o=4*((row+y)*width+col+x)
+    packed[o]=fit?Math.min(255,255*fit.valley[q]):0;packed[o+1]=0
+    packed[o+2]=fit?encode(.5*(fit.height[y*tile+Math.min(tile-1,x+1)]-fit.height[y*tile+Math.max(0,x-1)])):128
+    packed[o+3]=fit?encode(.5*(fit.height[Math.min(tile-1,y+1)*tile+x]-fit.height[Math.max(0,y-1)*tile+x])):128
+  }
+}
+
+// Pack a single hand. In the digit tiles RG holds relief and local grain
+// and BA the height gradient. The palm ridges travel as a separate field.
+export function prepare(field){
+  const {side,digits,profile,resolution=1,palmLayer}=field
+  const map=atlas(resolution,digits.length>5?3:2)
+  const info=grow(map,{side,digits,profile})
+  const {data,width,height}=map.image
+  const {tile,row,col}=palmTile(width)
+  const packed=new Uint8Array(width*height*4)
+  const grain=grainTile(),h=new Float32Array(width*height)
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(x>=col&&y>=row&&y<row+tile)continue
+    const i=x+width*y,r=data[i]/255
+    const g=grain[((Math.floor(y/resolution)&511)*512)+(Math.floor(x/resolution)&511)]
+    const v=r+.37*(r*r*(3-2*r)-r)
+    h[i]=(.043+.018*(g/255-.5))*(v-.5)+.017*(g/255-.55)
+    packed[4*i]=data[i];packed[4*i+1]=g
+  }
+  for(let i=width+1;i<h.length-width-1;i++){
+    packed[4*i+2]=encode(.5*(h[i+1]-h[i-1]))
+    packed[4*i+3]=encode(.5*(h[i+width]-h[i-width]))
+  }
+  packPalm(packed,width,palmLayer)
+  return {width,height,packed,palm:palmField(side,profile),info}
+}
