@@ -151,6 +151,26 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       const w=Math.exp(-(((Math.atan2(-q.dot(outward),q.dot(axis))-.7)/.17)**2))
       turned+=w*y;much+=w
     }
+    // A tip that swells out like a bulb has its pad at the middle of the
+    // bulb, not at the usual place along the finger. People's only taper.
+    const deep=(from,to)=>{
+      let lo=0,hi=0
+      for(let i=0;i<position.count;i++){
+        if(!include(i))continue
+        q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
+        const t=q.dot(axis),y=q.dot(outward);if(t<from||t>to||Math.abs(q.dot(lateral))>2.5*R||Math.abs(y)>14*R)continue
+        lo=Math.min(lo,y);hi=Math.max(hi,y)
+      }
+      return hi-lo
+    }
+    const neck=deep(-.35*shaft,-.2*shaft);let all=0,sum=0
+    const bulb=deep(.3*b.len,.7*b.len)
+    // Deeper than the finger is thick, or thickest past its end, is not a
+    // tip but what lies beside it.
+    if(neck>0&&bulb>1.25*neck&&bulb<26*R)for(let k=0;k<16;k++){
+      const t=(k+.5)/16*top,w=Math.max(0,deep(t-top/32,t+top/32)-1.1*neck);all+=w;sum+=w*t
+    }
+    if(all>0&&sum/all<.9*b.len)b.heart=sum/all
     b.lean=much>.5?clamp((p.h-turned/much)/R+.3,LEAN,2*LEAN):LEAN
     p=padShape(b,profile)
     digits.push(b)
@@ -160,6 +180,10 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   // The lower finger segments ride on the palm chart. Give the ridge
   // grower each finger's line on that chart so it can run ridges across it.
   const flat=p=>{const q=p.clone().sub(wrist);return [(q.dot(across)-offset)/width,q.dot(forward)/palm]}
+  // Long fingers carry the palm's ridges further up than people's do, so
+  // that these still reach the place where the fingertip's take over.
+  const high=Math.max(...pads.filter(f=>!f.lone).map(f=>flat(f.dip.clone().addScaledVector(f.axis,-.3*f.p.shaft))[1]))+2
+  if(high>shape.box[3]&&high<2*shape.box[3])profile.reach=Math.ceil(high)
   profile.shafts=pads.filter(f=>!f.lone).map(f=>f.chain.map(flat))
   // How far a point is from a digit's line. `away` is left pointing from
   // the line to the point.
@@ -181,6 +205,9 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     const at=new Vector3().fromBufferAttribute(position,i).divideScalar(unitsPerMM),far=reach(at,pad.line)-7.5*pad.p.R
     return pads.every(o=>o===pad||reach(at,o.line)-7.5*o.p.R>far)
   })
+  // A rig with a finger missing can name another in its place. Two prints on
+  // one finger would tear each other up: the first one has it.
+  chains.forEach((c,i)=>{pads[i].twin=chains.slice(0,i).some(o=>o[1].distanceTo(c[1])<.5&&o[2].distanceTo(c[2])<.5)})
   const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],links=[],tips=[],rims=[],slopes=[],skin=[],both=new Map()
   // How much of the palm chart lies on a point: [u, v, weight]. `down` is
   // where, in segments below the last joint, a finger's part of it starts
@@ -227,6 +254,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     // packed in a row would otherwise print on each other.
     let owner,nearest=Infinity
     for(const pad of pads){
+      if(pad.twin)continue
       const far=reach(v,pad.line)
       const r=far-7.5*pad.p.R+6*(1-(far>1e-6?n.dot(away)/far:1))
       if(r<nearest){nearest=r;owner=pad}

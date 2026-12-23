@@ -19,7 +19,7 @@ export function padShape(b,profile){
  const part=partNamed(profile.part)
  const shaft=b.frames.at(-2).length,{cap,end,h,roll,width}=tipShape(d,R,len,pads,part.tip)
  const start=(part.opposed&&!d?.98:.78)*shaft,total=start+end+limit*cap
- return {d,R,len,lean:b.lean??LEAN,cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
+ return {d,R,len,lean:b.lean??LEAN,...(b.heart?{heart:b.heart}:{}),cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
 }
 export function chartAt(a,i,p,x,z,s,w){
  // x,z are dimensionless local coordinates. Put the cap pole at the
@@ -452,7 +452,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  const arch=auto?[4,8].includes(id):pattern==='arch'
  const loop=!arch&&!whorl&&(p.d===1||!auto)
  const skew=vary(-1,1,Math.sin(id*27.9+.8))
- const cx=(p.d===1?hand*2.25:skew*.94+hand*.62)*p.R+vary(-1.2,1.2,0)*p.R,cy=(p.d===1?p.total*.735-p.start:p.len*(.59+.063*skew))+vary(-.11,.11,0)*p.len
+ const cx=(p.d===1?hand*2.25:skew*.94+hand*.62)*p.R+vary(-1.2,1.2,0)*p.R,cy=(p.heart??(p.d===1?p.total*.735-p.start:p.len*(.59+.063*skew)))+vary(-.11,.11,0)*p.len*(p.heart?.5:1)
  const tilt=vary(-.3,.3,0),tc=Math.cos(tilt),ts=Math.sin(tilt)
  const A=[vary(.2,.85,.59),vary(.19,.33,.255),vary(.005,.016,.009)]
  const apart=vary(.35,2.1,1.14),way=vary(-1.1,1.1,0),ax=apart*Math.cos(way),ay=apart*Math.sin(way)
@@ -596,7 +596,7 @@ export function grow(texture,field){
   let pattern=field.profile.patterns?.[index]??'auto'
   if(!['auto','loop','reverse','arch','whorl'].includes(pattern))throw RangeError('Unsupported fingerprint pattern')
   if(pattern==='auto'&&identity>0)pattern=pickPattern(identity,id,partNamed(field.profile.part).odds,extra)
-  const key=pattern+'/'+(p.flow?p.flow.ends+','+p.flow.wander:'')+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.lean,p.shaft,p.pads,p.knuckle,slope].map(v=>v.toFixed(5)).join('/')
+  const key=pattern+'/'+(p.flow?p.flow.ends+','+p.flow.wander:'')+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.lean,p.shaft,p.pads,p.knuckle,slope,...(p.heart?[p.heart]:[])].map(v=>v.toFixed(5)).join('/')
   let item=cache.get(key)
   if(!item){
    item=solve(p,id,slope,K,pattern,spacing,identity,null,extra)
@@ -701,9 +701,9 @@ function takeUp(join,fields,a,b,fx,fy,W,H,reach){
 // segments. Its box comes from the part (src/parts.js): for a hand, X -70
 // to 70 and Y -10 to 150.
 export const PALM_CELLS=140,PALM_BOX=partNamed().box
-export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts=[],join=[],part}={},fields={}){
+export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts=[],join=[],part,reach}={},fields={}){
  const shape=partNamed(part)
- const step=100/PALM_CELLS,[X0,Y0,X1,Y1]=shape.box
+ const step=100/PALM_CELLS,[X0,Y0,X1,top]=shape.box,Y1=reach??top
  const W=Math.round((X1-X0)/step)+1,H=Math.round((Y1-Y0)/step)+1,N=W*H
  const a=new Float32Array(N),b=a.slice(),fx=a.slice(),fy=a.slice()
  const hand=side==='left'?1:-1
