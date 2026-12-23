@@ -58,7 +58,9 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
   // Two charts can lie on one point: a digit's pad, and the palm, which
   // runs on up the fingers. Halfway along a finger one hands over to the
   // other, and there both are drawn.
-  vec3 onPalm=vRidgeLink+(palm?vRidge.xyz:vec3(0.));
+  // vRidgeLink carries the palm's from every corner that has it, so one
+  // triangle that leaves a digit's chart still reads the palm's whole.
+  vec3 onPalm=vRidgeLink;
   vec2 uvD=vRidge.xy/max(vRidge.z,.0001);
   {
     // Over the end of a finger, where the chart's columns meet: go by the
@@ -92,7 +94,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
   float vessels=texture2D(ridgeCells,(plane.yx+restMM.xz*.38)/740.).a-.5;
   float specks=texture2D(ridgeCells,(plane+restMM.yz*.32)/117.).a-.5;
   float warmth=.52*mottling+.29*vessels+.15*specks;
-  float onD=palm?0.:vRidge.w*whole,onP=vRidgeLink.z+(palm?-vRidge.w*whole:0.);
+  float onD=palm?0.:vRidge.w*whole,onP=vRidgeLink.z*(1.-smoothstep(.005,.1,vRidgeAlone/max(vRidgeLink.z+vRidgeAlone,.0001)));
   // Pads are pinker than the hollow of the palm. Fingers are pads all along.
   float cushion=mix(smoothstep(.14,.9,abs(uvP.x*3.-2.5)*2.),.58,smoothstep(ridgeDigits.x,ridgeDigits.y,(uvP.y*size.y/size.x*3.-8./7.)*100.-10.));
   float flush=min(1.,1.5*max(0.,onD+onP))*(onD*.58+onP*cushion)/max(.001,onD+onP);
@@ -441,9 +443,9 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
       ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth,
       ridgeDigits:{value:new Vector2(...PARTS[part].region.digits.slice(1))}})
     // A rigged file often keeps its scale in the skeleton and not in the mesh, so ask the skin itself how large it is drawn.
-    const vary='varying vec3 vSkinRest,vRidgeLink; varying vec4 vRidge; varying float vRidgeCoverage,vRidgeScale;\n'
+    const vary='varying vec3 vSkinRest,vRidgeLink; varying vec4 vRidge; varying float vRidgeCoverage,vRidgeScale,vRidgeAlone;\n'
     shader.vertexShader=vary+'attribute vec4 ridgeChart,ridgeCoverage; attribute vec3 ridgeLink;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nvSkinRest=ridgeCoverage.xyz;vRidge=ridgeChart;vRidgeLink=ridgeLink;vRidgeCoverage=ridgeCoverage.w;\n#ifdef USE_SKINNING\n{mat3 s_=mat3(modelMatrix*skinMatrix);vRidgeScale=max(length(s_[0]),max(length(s_[1]),length(s_[2])));}\n#else\nvRidgeScale=length(modelMatrix[0].xyz);\n#endif\n')
+      '#include <begin_vertex>','#include <begin_vertex>\nvSkinRest=ridgeCoverage.xyz;vRidge=ridgeChart;vRidgeLink=ridgeLink+(ridgeChart.w<0.?ridgeChart.xyz:vec3(0.));vRidgeAlone=ridgeChart.w>0.&&ridgeLink.z<=0.?ridgeChart.w:0.;vRidgeCoverage=ridgeCoverage.w;\n#ifdef USE_SKINNING\n{mat3 s_=mat3(modelMatrix*skinMatrix);vRidgeScale=max(length(s_[0]),max(length(s_[1]),length(s_[2])));}\n#else\nvRidgeScale=length(modelMatrix[0].xyz);\n#endif\n')
     // The direct diffuse term, inlined so its light can see less of the
     // ridges. A host that inlined it already keeps its own changes.
     let text=shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',ShaderChunk.lights_physical_pars_fragment)
