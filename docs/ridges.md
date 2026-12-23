@@ -156,7 +156,7 @@ We grew the right hands of 1,000 people and compared the fingertips with an
 open-source fingerprint matcher, [SourceAFIS](https://sourceafis.machinezoo.com).
 The same finger pressed again, turned, shifted and with noise added, scored 205
 or more (400 tried). In 2.5 million comparisons of the same finger on two
-different people, the highest score was 66. The matcher's usual cutoff is 40, and 1 comparison in
+different people, the highest score was 66, and in as many of different fingers, 73. The matcher's usual cutoff is 40, and 1 comparison in
 1,568 passed it; on real prints its author expects about 1 in 10,000. So
 people here are plainly different, though not yet as different as real ones.
 Only fingertips were tested, not palms.

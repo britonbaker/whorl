@@ -6,22 +6,48 @@
   "license": "MIT",
   "author": "Briton Baker",
   "homepage": "https://whorl.britonbaker.com",
-  "repository": {"type": "git", "url": "git+https://github.com/britonbaker/whorl.git"},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/britonbaker/whorl.git"
+  },
   "bugs": "https://github.com/britonbaker/whorl/issues",
   "exports": {
     ".": "./dist/whorl.js",
     "./trace": "./dist/trace.js",
     "./package.json": "./package.json"
   },
-  "files": ["dist/whorl.js", "dist/trace.js", "docs/*.md", "AGENTS.md"],
+  "files": [
+    "dist/whorl.js",
+    "dist/trace.js",
+    "docs/*.md",
+    "AGENTS.md"
+  ],
   "sideEffects": false,
   "scripts": {
     "test": "node --test test/*.test.mjs test/ridges/*.test.mjs test/creases/*.test.mjs test/tone/*.test.mjs",
     "build": "node scripts/build.mjs",
     "prepare": "node scripts/build.mjs"
   },
-  "peerDependencies": {"three": ">=0.181.2 <0.189.0"},
-  "devDependencies": {"esbuild": "^0.25.0", "playwright-core": "^1.49.0", "three": "^0.188.0"},
-  "keywords": ["three", "threejs", "fingerprint", "hand", "skin", "palm", "character", "procedural", "shader"],
-  "publishConfig": {"access": "public"}
+  "peerDependencies": {
+    "three": ">=0.181.2 <0.189.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.49.0",
+    "three": "^0.188.0"
+  },
+  "keywords": [
+    "three",
+    "threejs",
+    "fingerprint",
+    "hand",
+    "skin",
+    "palm",
+    "character",
+    "procedural",
+    "shader"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
