@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {padShape,chartAt,span,PALM_CELLS} from './pads.js'
+import {padShape,chartAt,leanAt,LEAN,span,PALM_CELLS} from './pads.js'
 import {ramp} from './volume.js'
 import {partNamed} from './parts.js'
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
@@ -10,7 +10,6 @@ const HAND_OVER=[-.3,-.36,-.66]
 const point=p=>p?.isVector3?p.clone():new Vector3(...p)
 
 // Positions are in mesh-local bind space. The normal points out of the palm.
-
 export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part='hand'){
   const shape=partNamed(part)
   const {position,normal}=geometry.attributes
@@ -119,6 +118,22 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       b.len=clamp(len+top-(p.end+p.cap),.85*len,1.5*len)
       p=padShape(b,profile)
     }
+    // The ridges close over the top of a finger just under the nail, not at
+    // the middle of its end. That is where the skin along the middle has
+    // turned some 40 degrees past facing straight ahead: find how far back
+    // it lies, in thicknesses of the finger. A shape with no such place
+    // keeps the usual.
+    let turned=0,much=0
+    for(let i=0;i<position.count;i++){
+      if(!include(i))continue
+      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
+      const y=q.dot(outward);if(q.dot(axis)<.75*top||Math.abs(q.dot(lateral))>1.2*R||y>0||y<-8.5*R)continue
+      const y0=y;q.fromBufferAttribute(normal,i)
+      const w=Math.exp(-(((Math.atan2(-q.dot(outward),q.dot(axis))-.7)/.17)**2))
+      turned+=w*y0;much+=w
+    }
+    b.lean=much>.5?clamp((p.h-turned/much)/R+.3,LEAN,2*LEAN):LEAN
+    p=padShape(b,profile)
     digits.push(b)
     return {slot,d,lone,dip,axis,outward,lateral,chain:[base,pip,dip],line:[base,pip,dip,dip.clone().addScaledVector(axis,p.len)],p}
   })
@@ -202,9 +217,8 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       // of the segment, and both are there while it does. The thumb has
       // nothing below it: its ridges sink away toward its base.
       const mask=(lone?ramp(-.96*p.shaft,-.45*p.shaft,t):ramp(HAND_OVER[2]*p.shaft,HAND_OVER[1]*p.shaft,t))*ramp(-.3,.3,n.dot(outward)+(t>0?.8*Math.max(0,n.dot(axis)):0))*ramp(G.girth[0],G.girth[1],dist)
-      // The ridges close over the top of a finger just under the nail, not
-      // at the middle of its end: lean the chart back as it nears the tip.
-      const back=3.6*p.R*ramp(.3*p.len,p.end+.8*p.cap,t)
+      // Lean the chart back as it nears the tip, to close just under the nail.
+      const back=p.lean*leanAt(p,t)
       chartAt(uv,0,p,1.56*x/p.R,-1.56*(y+back)/p.R,113+t*(t<0?51/p.shaft:31/p.len),mask)
       // Skin past the edge of the print has a place on its chart as well, so
       // that a triangle across the edge runs true between its corners.
@@ -213,7 +227,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       // finger. There a triangle cannot run between its corners' chart
       // coordinates, so it gets flat ones, centred on that point, as well.
       if(uv[1]>.5){const a=(uv[0]-.5)*span,r=1-uv[1];tips.push([i,r*Math.sin(a),r*Math.cos(a)])}
-      if(!mask||t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||y<(t>.6*p.len?-5.5:-2.6))continue
+      if(!mask||t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||y<(t>.6*p.len?Math.min(-5.5,p.h-p.lean*p.R-1):-2.6))continue
       sample=[i,slot,...uv];best=dist
     }
     const [pu,pv,m]=onPalm(v,n)

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {prepare,packPalm,palmTile,readLayer} from '../../src/ridges/pack.js'
-import {palmField,PALM_CELLS,PALM_BOX,findEndings,endingAt,settle} from '../../src/ridges/pads.js'
+import {BufferAttribute} from 'three'
+import {LEAN,palmField,PALM_CELLS,PALM_BOX,findEndings,endingAt,settle} from '../../src/ridges/pads.js'
 import {fitHand,fromTips} from '../../src/ridges/index.js'
 import {landmarks,sheet,hash,groove} from './fixture.mjs'
 
@@ -11,6 +12,20 @@ const fit=(side,resolution=1)=>{
 }
 const right=prepare(fit('right'))
 const TAU=2*Math.PI
+
+test('the print closes just under the nail, as far back as each fingertip goes',()=>{
+  // An end for the middle finger: a row of points round it, `deep` mm from the finger's line to the nail.
+  const marks=fromTips(landmarks,'right'),lean=deep=>{
+    const g=sheet(),[dip,end]=marks.fingers[2].slice(-2),axis=end.clone().sub(dip).normalize(),up=marks.normal,p=[...g.attributes.position.array],n=[...g.attributes.normal.array]
+    for(let i=0;deep&&i<=90;i++){const a=i/90*Math.PI/2,at=end.clone().addScaledVector(axis,4*Math.cos(a)).addScaledVector(up,-deep*Math.sin(a)),out=axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(up,-Math.sin(a));p.push(...at);n.push(...out)}
+    g.setAttribute('position',new BufferAttribute(new Float32Array(p),3));g.setAttribute('normal',new BufferAttribute(new Float32Array(n),3))
+    return fitHand(g,marks,1).digits.map(d=>d.lean)
+  }
+  const flat=lean(0),near=lean(7),far=lean(10)
+  assert.deepEqual(flat,Array(5).fill(LEAN),'nothing to go by: the usual')
+  assert.ok(near[2]>LEAN&&far[2]>near[2]+1,`${near[2]} then ${far[2]}`)
+  for(const d of [0,1,3,4])assert.equal(far[d],LEAN)
+})
 
 test('digits grown one at a time make the same hand, to the byte',()=>{
   const field=fit('right'),grown=field.digits.map(d=>structuredClone(prepare({...field,digits:[d],rows:2,alone:true})))

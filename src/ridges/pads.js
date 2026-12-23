@@ -10,12 +10,16 @@ import {partNamed} from './parts.js'
 const W=113,H=129,N=W*H,TAU=2*Math.PI
 export const span=4.66
 const limit=1.56
+// How far behind a digit's line its ridges close over the tip, in
+// thicknesses: at least LEAN, more where the nail sits further back.
+export const LEAN=3.6
+export const leanAt=(p,t)=>ramp(.3*p.len,p.end+.8*p.cap,t)*p.R
 export function padShape(b,profile){
  const {R,len,d}=b,pads=profile.anatomy.pads
  const part=partNamed(profile.part)
  const shaft=b.frames.at(-2).length,{cap,end,h,roll,width}=tipShape(d,R,len,pads,part.tip)
  const start=(part.opposed&&!d?.98:.78)*shaft,total=start+end+limit*cap
- return {d,R,len,cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
+ return {d,R,len,lean:b.lean??LEAN,cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
 }
 export function chartAt(a,i,p,x,z,s,w){
  // x,z are dimensionless local coordinates. Put the cap pole at the
@@ -45,7 +49,7 @@ function chart(p){
  const xyz=new Float32Array(N*3)
  for(let j=0;j<H;j++){
   const t=total*j/(H-1)-start,u=Math.min(t,end),ang=(t-u)/cap
-  const z0=p.h*ramp(0,end,t),x0=p.roll*ramp(0,end,t)
+  const z0=p.h*ramp(0,end,t)-(p.lean-LEAN)*leanAt(p,u+cap*Math.sin(Math.max(0,ang))),x0=p.roll*ramp(0,end,t)
   for(let i=0;i<W;i++){
    const angle=(i/(W-1)-.5)*span,x=Math.sin(angle)*Math.cos(ang),y=Math.sin(ang),z=Math.cos(angle)*Math.cos(ang)
    let r=7*R
@@ -580,7 +584,7 @@ export function grow(texture,field){
   let pattern=field.profile.patterns?.[index]??'auto'
   if(!['auto','loop','reverse','arch','whorl'].includes(pattern))throw RangeError('Unsupported fingerprint pattern')
   if(pattern==='auto'&&identity>0)pattern=pickPattern(identity,id,partNamed(field.profile.part).odds,extra)
-  const key=pattern+'/'+(p.flow?p.flow.ends+','+p.flow.wander:'')+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.shaft,p.pads,p.knuckle,slope].map(v=>v.toFixed(5)).join('/')
+  const key=pattern+'/'+(p.flow?p.flow.ends+','+p.flow.wander:'')+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.lean,p.shaft,p.pads,p.knuckle,slope].map(v=>v.toFixed(5)).join('/')
   let item=cache.get(key)
   if(!item){
    item=solve(p,id,slope,K,pattern,spacing,identity,null,extra)
