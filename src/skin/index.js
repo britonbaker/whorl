@@ -124,7 +124,7 @@ const fragment=`{
   float wander=skinSoft(vSkinChart.xy/7.)-.5,uneven=skinSoft(vSkinChart.xy/11.+40.);
   vec2 drift=vec2(1.6*wander,3.*(uneven-.5)+.7*wander),fx=dFdx(drift),fy=dFdy(drift);
   // Blood shows on the back and sides, right to the fingertips. The palm side has a color of its own.
-  flesh*=1.-smoothstep(.4,.68,vSkinField.x);
+  float sides=1.-smoothstep(.4,.68,vSkinField.x),tint=cover*sides;flesh*=sides;
   if(max(cover,flesh)>.002){
     float old=skinLook.x,dry=max(0.,skinLook.y),oily=max(0.,-skinLook.y),big=knuck*(1.-digit);
     float light=dot(diffuseColor.rgb,vec3(.21,.72,.07)),pale=smoothstep(.06,.4,light);
@@ -185,17 +185,17 @@ const fragment=`{
     shift+=(.13*(uneven-.5)+.1*mottle+.07*speck)*skinOwn.z*mix(vec3(.75,1.,1.15),vec3(.24,.7,.7),pale);
     // Over each joint an uneven oval: blood shows through light skin there, and pigment gathers in brown and dark skin.
     // How strong differs from joint to joint and from person to person.
-    float oval=0.,rim=0.,ragged=1.1*mottle+.8*speck+.5*wander;
+    // On very light skin the red is wider and fainter: small and strong, it looks sore.
+    float fair=smoothstep(.42,.62,light),oval=0.,rim=0.,ragged=1.1*mottle+.8*speck+.5*wander;
     if(vSkinJoint.w>.01){
       float who=floor(vSkinJoint.z/4.+.01),kind=floor(vSkinJoint.z-4.*who+.5),mine=fract(sin(who*12.9898+kind*4.1+skinOwn.w)*43758.5453);
       vec2 at=(jp-vec2(kind<.5?-1.:0.,0.))/(kind<.5?vec2(11.,4.8):kind<1.5?vec2(6.5,5.6):vec2(4.,5.));
       // Blood is ragged. Pigment is broad and soft, and much the same on every joint.
-      float far=length(at)*mix(kind<.5?.5:.72,1.,pale)*(1.+mix(.12,.7,pale)*ragged);oval=exp(-far*far)*mix((kind<.5?.42:.55)+.2*mine,.4+.9*mine,pale)*(kind>1.5?.6:1.)*vSkinJoint.w;
+      float far=length(at)*mix(kind<.5?.5:.72,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.42:.55)+.2*mine,.4+.9*mine,pale)*(kind>1.5?.6:1.)*(1.-.4*fair)*vSkinJoint.w;
       if(kind<.5)rim=smoothstep(.9,1.6,far)*smoothstep(3.,1.8,far)*vSkinJoint.w;
     }
     float blood=skinMarks.z*skinOwn.x*(.78*oval*(1.+.9*speck+.6*mottle)+.42*digit+.35*ends+.45*cloud*skinOwn.z+.5*mottle*skinOwn.z);
     // On very light skin yellow, or a greenish vein, soon looks like a bruise.
-    float fair=smoothstep(.42,.62,light);
     float sallow=skinOwn.y*(1.-.85*fair)*(.55*gap+.4*rim+.35*max(0.,-cloud))*(1.-digit)*(1.-oval);
     shift+=blood*mix(vec3(-.05,-.1,-.08),vec3(-.17,-.43,-.36),pale)+sallow*mix(vec3(.05,.03,-.06),vec3(-.03,-.085,-.2),pale)*min(1.5,2.*skinMarks.z);
     shift-=oval*(1.-pale)*vec3(.27,.36,.4);
@@ -226,8 +226,8 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
       shift-=f*(.5+.95*skinLook.w)*mix(vec3(.4,.48,.52),vec3(.34,.62,.8),pale);
     }
     vec3 base=diffuseColor.rgb;
-    diffuseColor.rgb*=exp(max(cover,flesh)*shift);
-    if(patches>0.)diffuseColor.rgb=mix(diffuseColor.rgb,max(base,mix(base,mix(vec3(.6,.34,.25),vec3(.78,.49,.39),pale),mix(.85,.4,pale))*(1.+vec3(.1,.35,.4)*cloud-vec3(0.,.12,.1)*(uneven+knuck-.4))),cover*patches);
+    diffuseColor.rgb*=exp(max(tint,flesh)*shift);
+    if(patches>0.)diffuseColor.rgb=mix(diffuseColor.rgb,max(base,mix(base,mix(vec3(.6,.34,.25),vec3(.78,.49,.39),pale),mix(.85,.4,pale))*(1.+vec3(.1,.35,.4)*cloud-vec3(0.,.12,.1)*(uneven+knuck-.4))),tint*patches);
     float inkPale=max(pale,patches),pore=smoothstep(.62,.95,skinHere.b)*bare;
     // Dry skin lifts in small pale flakes on the faces between its lines.
     float chalk=dry*bare*smoothstep(.35,.85,uneven)*smoothstep(.46,.3,skinHere.a);
