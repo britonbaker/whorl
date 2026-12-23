@@ -123,19 +123,22 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     // turned some 40 degrees past facing straight ahead: find how far back
     // it lies, in thicknesses of the finger. A shape with no such place
     // keeps the usual.
-    let turned=0,much=0
+    let turned=0,much=0;const under=[],round=[]
     for(let i=0;i<position.count;i++){
       if(!include(i))continue
       q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
-      const y=q.dot(outward);if(q.dot(axis)<.75*top||Math.abs(q.dot(lateral))>1.2*R||y>0||y<-8.5*R)continue
-      const y0=y;q.fromBufferAttribute(normal,i)
+      const x=q.dot(lateral),y=q.dot(outward)
+      if(q.dot(axis)<.75*top||Math.abs(x)>8*R||y>0||y<-8.5*R)continue
+      q.fromBufferAttribute(normal,i)
+      const up=q.dot(outward);round.push([x,y,up]);if(y<-1.2*R&&up>.3)under.push([i,x,y,up])
+      if(Math.abs(x)>1.2*R)continue
       const w=Math.exp(-(((Math.atan2(-q.dot(outward),q.dot(axis))-.7)/.17)**2))
-      turned+=w*y0;much+=w
+      turned+=w*y;much+=w
     }
     b.lean=much>.5?clamp((p.h-turned/much)/R+.3,LEAN,2*LEAN):LEAN
     p=padShape(b,profile)
     digits.push(b)
-    return {slot,d,lone,dip,axis,outward,lateral,chain:[base,pip,dip],line:[base,pip,dip,dip.clone().addScaledVector(axis,p.len)],p}
+    return {slot,d,lone,under:under.filter(([,x,y,up])=>round.some(o=>o[1]>y+.2&&Math.abs(o[0]-x)<1&&o[2]<up-.4)),dip,axis,outward,lateral,chain:[base,pip,dip],line:[base,pip,dip,dip.clone().addScaledVector(axis,p.len)],p}
   })
   const offset=mid.clone().sub(wrist).dot(across)
   // The lower finger segments ride on the palm chart. Give the ridge
@@ -155,6 +158,13 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     }
     return best
   }
+  // A nail that is part of the mesh gives itself away by its underside:
+  // behind the finger's line, and facing the pad again where the skin before
+  // it had already turned away. Leave out what is on a finger alongside.
+  for(const pad of pads)pad.under=pad.under.filter(([i])=>{
+    const at=new Vector3().fromBufferAttribute(position,i).divideScalar(unitsPerMM),far=reach(at,pad.line)-7.5*pad.p.R
+    return pads.every(o=>o===pad||reach(at,o.line)-7.5*o.p.R>far)
+  })
   const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],links=[],tips=[],rims=[],slopes=[],skin=[],both=new Map()
   // How much of the palm chart lies on a point: [u, v, weight]. `down` is
   // where, in segments below the last joint, a finger's part of it starts
@@ -208,7 +218,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     let best=Infinity,sample
     for(const pad of pads){
       if(pad!==owner)continue
-      const {slot,lone,dip,axis,outward,lateral,p}=pad
+      const {slot,lone,under,dip,axis,outward,lateral,p}=pad
       q.copy(v).sub(dip)
       const t=q.dot(axis),x=q.dot(lateral),y=q.dot(outward)
       const dist=Math.hypot(x,y,Math.max(0,t-p.len))/p.R
@@ -228,6 +238,8 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       // coordinates, so it gets flat ones, centred on that point, as well.
       if(uv[1]>.5){const a=(uv[0]-.5)*span,r=1-uv[1];tips.push([i,r*Math.sin(a),r*Math.cos(a)])}
       if(!mask||t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||y<(t>.6*p.len?Math.min(-5.5,p.h-p.lean*p.R-1):-2.6))continue
+      // On a nail, or under one.
+      if(y<0&&t>.5*p.len&&under.some(u=>y<u[2]+.15&&Math.abs(x-u[1])<1))continue
       sample=[i,slot,...uv];best=dist
     }
     const [pu,pv,m]=onPalm(v,n)

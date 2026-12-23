@@ -27,6 +27,21 @@ test('the print closes just under the nail, as far back as each fingertip goes',
   for(const d of [0,1,3,4])assert.equal(far[d],LEAN)
 })
 
+test('no print on a nail that is part of the mesh, nor any lost where there is none',()=>{
+  const marks=fromTips(landmarks,'right'),printed=nail=>{
+    const g=sheet(),[dip,end]=marks.fingers[2].slice(-2),axis=end.clone().sub(dip).normalize(),up=marks.normal,p=[...g.attributes.position.array],n=[...g.attributes.normal.array],own=[]
+    const add=(along,deep,out)=>{p.push(...end.clone().addScaledVector(axis,along).addScaledVector(up,-deep));n.push(...out.normalize());return p.length/3-1}
+    // The round end of the finger, then a nail standing out behind it: its underside and its rim.
+    const skin=Array.from({length:61},(_,i)=>{const a=i/60*Math.PI/3;return add(4*Math.cos(a),5*Math.sin(a),axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(up,-Math.sin(a)))})
+    if(nail)for(let i=0;i<=20;i++){own.push(add(1+i*.1,4.6,up.clone()));own.push(add(3,4.6+.03*i,axis.clone()))}
+    g.setAttribute('position',new BufferAttribute(new Float32Array(p),3));g.setAttribute('normal',new BufferAttribute(new Float32Array(n),3))
+    const has=new Set(fitHand(g,marks,1).samples.filter(s=>s[1]===2&&s[4]>.05).map(s=>s[0]))
+    return [skin.filter(i=>has.has(i)).length,own.filter(i=>has.has(i)).length]
+  }
+  const [bare]=printed(false),[skin,nail]=printed(true)
+  assert.equal(nail,0);assert.ok(bare>30&&skin>=bare-3,`${skin} of ${bare} points of skin`)
+})
+
 test('digits grown one at a time make the same hand, to the byte',()=>{
   const field=fit('right'),grown=field.digits.map(d=>structuredClone(prepare({...field,digits:[d],rows:2,alone:true})))
   assert.deepEqual(prepare({...field,grown}),right)
