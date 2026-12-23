@@ -130,7 +130,10 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       const x=q.dot(lateral),y=q.dot(outward)
       if(q.dot(axis)<.75*top||Math.abs(x)>8*R||y>0||y<-8.5*R)continue
       q.fromBufferAttribute(normal,i)
-      const up=q.dot(outward);round.push([x,y,up]);if(y<-1.2*R&&up>.3)under.push([i,x,y,up])
+      const up=q.dot(outward)
+      // One broken point in a model must not spoil the average for the finger.
+      if(!Number.isFinite(x+y+up))continue
+      round.push([x,y,up]);if(y<-1.2*R&&up>.3)under.push([i,x,y,up])
       if(Math.abs(x)>1.2*R)continue
       const w=Math.exp(-(((Math.atan2(-q.dot(outward),q.dot(axis))-.7)/.17)**2))
       turned+=w*y;much+=w

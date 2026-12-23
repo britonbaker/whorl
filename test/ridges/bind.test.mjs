@@ -329,3 +329,16 @@ test('skin past the edge of a print has a place on its chart, so no triangle acr
   assert(Math.abs(sum(Y)-(1+(.1+.01*y)*.875)/2)<1e-6)
   fit.dispose()
 })
+
+test('a broken point in the model leaves the rest of the print alone',async t=>{
+  inlineWorker(t)
+  const whole=sheet(),torn=sheet(),n=torn.attributes.position.count,hurt=new Set()
+  // Facing the way skin does at the top of a rounded tip, which is what the
+  // tip is measured from.
+  for(const g of [whole,torn])for(let i=0;i<n;i++)g.attributes.normal.setXYZ(i,0,.765,-.644)
+  // Every seventh point, so that each fingertip has some.
+  for(let i=0;i<n;i+=7){hurt.add(i);torn.attributes.position.setXYZ(i,NaN,NaN,NaN)}
+  const lay=async g=>{await addRidges(new Mesh(g,new MeshStandardMaterial()),{unitsPerMM:1,landmarks});return g.attributes}
+  await lay(whole);const a=await lay(torn)
+  for(const k of ['ridgeChart','ridgeCoverage'])for(let i=0;i<n;i++)if(!hurt.has(i))for(let c=0;c<a[k].itemSize;c++)assert(Number.isFinite(a[k].getComponent(i,c)),k+' at '+i)
+})
