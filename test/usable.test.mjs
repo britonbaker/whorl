@@ -86,6 +86,8 @@ test('a landmark short of the fingertip is moved to the end of the finger',()=>{
   const short=settleTips(mesh,{...l,tips:true_.map(([x,y])=>[x,y-35,0])});assert.equal(short.notes.length,5);assert.match(short.notes[1],/index landmark was \d+ mm short/)
   short.landmarks.tips.forEach((t,i)=>assert(Math.abs(t.y-true_[i][1])<6&&Math.abs(t.x-true_[i][0])<12,String(i)))
   assert.match(settleTips(mesh,{...l,tips:true_.map(([x])=>[x,70,0])}).notes[2],/does not look like the end/)
+  // Two points on one finger, side by side or one above the other.
+  for(const extra of [[true_[1][0]+8,160,0],[true_[1][0],140,0]])assert.throws(()=>settleTips(mesh,{...l,tips:true_.with(2,extra)}),/index and middle tips are on the same finger/)
 })
 // One hand and its forearm, with fingers named by `name(finger, joint)`.
 function rig(hand,name,{fingers=5,joints=3,side=x=>x,other}={}){

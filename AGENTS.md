@@ -28,7 +28,9 @@ out of a one-mesh body into its own skinned mesh on the same skeleton.
 Animations keep working. The promise resolves when the hands are ready, after
 one to three seconds in workers, so do not hold the first frame for it. A
 browser without a graphics card, as in many test runs, can take 15 seconds or
-more: wait for the promise (set a flag after it), not for a fixed time.
+more: wait for the promise (set a flag after it), not for a fixed time. If
+something is wrong the promise rejects, so in a test also listen for
+`pageerror`, or you will wait for a flag that never comes.
 
 A wrong or misplaced option is an error that says what to write instead. Read
 the message before you change anything else.
@@ -53,6 +55,10 @@ raycaster.setFromCamera(new THREE.Vector2(2 * x / width - 1, 1 - 2 * y / height)
 const {point, face} = raycaster.intersectObject(handMesh)[0]   // point: in the scene, so use space: 'world'
 ```
 
+Then `aim` at every finger in turn (step 6) and look: each needs one whole
+print, and the thumb must be the thumb. Do not guess the points from the
+vertices.
+
 For `normal`, take the direction from the palm to that camera. Points that do
 not belong to one hand are an error. Fingertips that sit short of the end of a
 finger are moved there, and `whorl.notes` says how far (`exact: true` in
@@ -67,7 +73,8 @@ await addWhorl(character, {age: 8})                                      // a ch
 await addWhorl(character, {print: printFor('player-42')})                // prints of their own, the same on every load
 ```
 
-`age` is in years and sets the skin, the ridges and the folds together.
+`age` is in years and sets the skin, the ridges and the folds together. Under
+16 the ridges are also closer together, down to .7 of the adult spacing at 5.
 Anything you give a layer wins over it. Clones of one model share a print
 unless each has a `name` or a `print`. Whorl does not change the shape of the
 hand, and does not draw dirt, calluses, hair or nails.

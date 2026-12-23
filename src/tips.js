@@ -8,7 +8,7 @@ export function settleTips(mesh,landmarks,include=()=>true,mmOf=()=>1){
   const g=mesh.geometry,P=g.attributes.position,vec=p=>p?.isVector3?p.clone():new Vector3(...p)
   const wrist=vec(landmarks.wrist),tips=landmarks.tips.map(vec),span=tips[2].distanceTo(wrist),notes=[]
   // Points that lie on one another are one point.
-  const ids=new Int32Array(P.count).fill(-1),at=[],seen=new Map(),v=new Vector3(),fine=span*1e-4
+  const ids=new Int32Array(P.count).fill(-1),at=[],seen=new Map(),v=new Vector3(),fine=span*1e-4,unsure=new Set()
   for(let i=0;i<P.count;i++){
     if(!include(i))continue
     v.fromBufferAttribute(P,i);if(!Number.isFinite(v.x+v.y+v.z))continue
@@ -32,11 +32,27 @@ export function settleTips(mesh,landmarks,include=()=>true,mmOf=()=>1){
     }
     const more=far(at[end]);if(more<.06*span)return tip
     const run=at[end].clone().sub(tip).normalize();for(const q of queue){v.subVectors(at[q],tip);wide=Math.max(wide,v.addScaledVector(run,-v.dot(run)).length())}
-    if(wide>.17*span){notes.push(`The ${name} landmark does not look like the end of a finger. Check it: tips are the very ends of the fingers of an open hand.`);return tip}
+    if(wide>.17*span){unsure.add(n);notes.push(`The ${name} landmark does not look like the end of a finger. Check it: tips are the very ends of the fingers of an open hand.`);return tip}
     // The end of a finger, a little under the skin.
     const moved=at[end].clone().addScaledVector(out,-.01*span)
     notes.push(`The ${name} landmark was ${Math.round(moved.distanceTo(tip)/mm)} mm short of the end of the finger, and was moved there.`)
     return moved
   })
+  if(!landmarks.toes)sharedFinger(done,at,next,span,unsure)
   return {landmarks:{...landmarks,tips:done},notes}
+}
+// Skin joins two fingertips only by way of the palm. A short way over the skin
+// from one to the other means both points are on one finger.
+function sharedFinger(tips,at,next,span,unsure){
+  const reach=.35*span,nearest=tip=>{let best=-1,near=Infinity;at.forEach((p,i)=>{const d=p.distanceToSquared(tip);if(d<near){near=d;best=i}});return best}
+  const ends=tips.map(nearest)
+  for(let a=0;a<ends.length;a++){
+    if(unsure.has(a))continue
+    const way=new Map([[ends[a],0]]),queue=[ends[a]]
+    for(let q=0;q<queue.length;q++){const i=queue[q],d=way.get(i);for(const m of next[i]){const e=d+at[i].distanceTo(at[m]);if(e<reach&&e<(way.get(m)??Infinity)){way.set(m,e);queue.push(m)}}}
+    for(let b=a+1;b<ends.length;b++)if(!unsure.has(b)&&way.has(ends[b])){
+      const name=n=>tips.length===5?NAMES[n]:'number '+n
+      throw Error(`landmarks: the ${name(a)} and ${name(b)} tips are on the same finger. Give one point for each finger, at its very end, thumb first. Pick them from a picture of the palm. If two fingers really are joined, add exact: true.`)
+    }
+  }
 }
