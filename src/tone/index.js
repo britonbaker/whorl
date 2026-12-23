@@ -163,10 +163,9 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
     shader.fragmentShader='uniform vec3 toneGain,toneAmount; varying vec2 vTonePigment;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`{
   float left=vTonePigment.x,deep=toneAmount.x;
   #ifdef WHORL_FOLD
-    // Pigment gathers where the palm folds, and a little in the furrows
-    // between ridges.
+    // Pigment gathers where the palm folds.
     float fold=whorlFold*whorlFold;
-    left+=(1.-min(left,1.))*(.26*toneAmount.y*fold+.14*(1.-whorlCrest)-.07);
+    left+=(1.-min(left,1.))*.26*toneAmount.y*fold;
   #endif
   left=max(left,0.);
   float half_=4.*clamp(left,0.,1.)*(1.-clamp(left,0.,1.));

@@ -201,7 +201,14 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     whorlFold=valley*fade;whorlCrest=crest;
     // A fold only flattens the ridges. Its colour belongs to the layer that
     // drew it: tinting it here made every crease read as a cut.
-    diffuseColor.rgb*=1.+.048*(crest-.5)+fade*.11*grain;
+    // The outer skin lets light through, and a ridge is more of it: light
+    // that comes back out through a ridge has gone further and lost more,
+    // blue first and red last. So seen straight on a ridge is a little
+    // darker and warmer than the furrow beside it. From the side the light
+    // on its flanks says more. Even about the middle, so skin seen from too
+    // far off for ridges keeps its color.
+    float onto=clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.);
+    diffuseColor.rgb*=(1.+fade*.11*grain)*exp(-ridgeThick*onto*onto*vec3(.14,.25,.35)*(crest-.5));
     roughnessFactor=clamp(roughnessFactor+.083*(.5-crest)+fade*.16*grain,.05,1.);
     // Ridged skin has no other fine relief. Pores or noise in the mesh's
     // own normal map would cut every ridge highlight into dashes, so ease
@@ -241,7 +248,7 @@ uniform highp sampler2D ridgeEndAt,ridgeEnds;
 // light, while the gloss on top still follows every ridge. whorlDiffuse
 // swaps the direct diffuse light for one lit by the normal with part of
 // the ridges taken back out, per channel. Relief from other layers stays.
-uniform float ridgeScatter;
+uniform float ridgeScatter,ridgeThick;
 vec3 whorlRidgeDelta;
 vec3 whorlDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
   if(ridgeScatter<=0.||dot(whorlRidgeDelta,whorlRidgeDelta)<1.e-12)return irradiance;
@@ -344,13 +351,13 @@ async function solver(){
 // side are solved from the mesh itself: pass whorl-solve's solve function
 // as `solve`, or have the package where a bare import can find it.
 export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
-  resolution=1,finish=.85,smooth=1,scatter=.6,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve}={}){
+  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=1,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve}={}){
   const {geometry:g,material:m}=mesh
   // A print ID fills in whatever was not given outright.
   const named=print==null?{}:parsePrint(print)
   patterns??=named.patterns;ridgeSpacing??=named.ridgeSpacing??1;printSeed??=named.printSeed??0
   if(!g?.attributes.position||!m?.isMeshStandardMaterial||g.hasAttribute('ridgeChart')||g.hasAttribute('ridgeCoverage')||
-    side!=null&&!['left','right'].includes(side)||![1,2].includes(resolution)||!Number.isFinite(finish)||finish<0||finish>1||!Number.isFinite(smooth)||smooth<0||smooth>1||!Number.isFinite(scatter)||scatter<0||scatter>1)
+    side!=null&&!['left','right'].includes(side)||![1,2].includes(resolution)||!Number.isFinite(finish)||finish<0||finish>1||!Number.isFinite(smooth)||smooth<0||smooth>1||!Number.isFinite(scatter)||scatter<0||scatter>1||!(thickness>=0&&thickness<=2))
     throw Error('Use an unbound Three.js mesh, Standard or Physical material and valid settings')
   readLayer(palmLayer,8)
   if(!g.attributes.normal)g.computeVertexNormals()
@@ -429,7 +436,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     Object.assign(shader.uniforms,{ridgeAtlas:{value:atlas},ridgeCells:{value:cells},ridgePalm:{value:palmMap},ridgeEndAt:{value:endAt},ridgeEnds:{value:ends},
-      ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgePalmBox:{value:new Vector3(...palm.box)},
+      ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgeThick:{value:thickness},ridgePalmBox:{value:new Vector3(...palm.box)},
       ridgeRest:{value:easy?new Vector4(easy.at[0],easy.at[1],1/easy.size[0],1/easy.size[1]):new Vector4(0,0,1,1)},ridgeEase:{value:easy?easy.ease:0},
       ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth,
       ridgeDigits:{value:new Vector2(...PARTS[part].region.digits.slice(1))}})

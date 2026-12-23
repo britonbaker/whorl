@@ -95,6 +95,7 @@ vertices belong to it.
 | `finish` | `0.85` | 0 to 1. How much the skin's roughness and tone vary. |
 | `smooth` | `1` | 0 to 1. How far the material's own normal-map detail is flattened under the prints. See below. |
 | `scatter` | `0.6` | 0 to 1. How far light under the skin softens the ridges in the diffuse light. See [Light through the ridges](#light-through-the-ridges). |
+| `thickness` | `1` | 0 to 2. A ridge is thicker skin, so seen straight on it is a little darker and warmer than the furrow beside it. 0 turns that off. |
 | `landmarks`, `include` | | See above. |
 | `part` | automatic | `'hand'` or `'foot'` (experimental). Left out, it comes from the solver, or Whorl reads it from the landmarks. See [Other body parts](#other-body-parts). |
 | `solve` | `whorl-solve`, if found | The solver to use when there are no landmarks and no rig. |
