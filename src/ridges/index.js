@@ -381,7 +381,7 @@ async function solver(){
 // side are solved from the mesh itself: pass whorl-solve's solve function
 // as `solve`, or have the package where a bare import can find it.
 export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
-  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=1,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve}={}){
+  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=1,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow}={}){
   const {geometry:g,material:m}=mesh
   // A print ID fills in whatever was not given outright.
   const named=print==null?{}:parsePrint(print)
@@ -426,7 +426,9 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   const {samples,links,tips,rims,slopes,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
   // A named spacing becomes a number here, so the print ID records it.
   ridgeSpacing=spacingFor(ridgeSpacing,Math.sqrt(profile.width*profile.palm))
-  Object.assign(profile,{patterns,ridgeSpacing,printSeed})
+  // How many ridges start and stop on the way, and how much they wander, as a multiple of the usual.
+  if(flow){const {ends=1,wander=1}=flow;if(!(ends>=0&&ends<=2&&wander>=0&&wander<=2))throw RangeError('flow.ends and flow.wander must be 0 to 2');flow={ends,wander}}
+  Object.assign(profile,{patterns,ridgeSpacing,printSeed,flow})
   const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
   let result
   try{

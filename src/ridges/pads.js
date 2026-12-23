@@ -15,7 +15,7 @@ export function padShape(b,profile){
  const part=partNamed(profile.part)
  const shaft=b.frames.at(-2).length,{cap,end,h,roll,width}=tipShape(d,R,len,pads,part.tip)
  const start=(part.opposed&&!d?.98:.78)*shaft,total=start+end+limit*cap
- return {d,R,len,cap,end,h,roll,width,start,total,shaft,pads,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
+ return {d,R,len,cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
 }
 export function chartAt(a,i,p,x,z,s,w){
  // x,z are dimensionless local coordinates. Put the cap pole at the
@@ -399,7 +399,10 @@ function openSpacing(fx,fy,W,H,stiff,most){
   const b=next/rr;rr=next
   for(let k=0;k<N;k++)d[k]=r[k]+b*d[k]
  }
- for(let k=0;k<N;k++){const g=1+most*Math.tanh(s[k]/most);fx[k]*=g;fy[k]*=g}
+ // Over the pad as a whole the spacing stays what was asked for.
+ const g=s.map(v=>1+most*Math.tanh(v/most)),pad=[];g.forEach((v,k)=>{const x=k%W/W,y=Math.floor(k/W)/H;if(x>.23&&x<.77&&y>.27&&y<.88)pad.push(v)})
+ const mid=pad.sort((a,b)=>a-b)[pad.length>>1]
+ for(let k=0;k<N;k++){fx[k]*=g[k]/mid;fy[k]*=g[k]/mid}
 }
 // Ridges that start in one place and stop in another, anywhere and either
 // way round, `lo` to `hi` cells long. Their ends keep `apart` cells clear of
@@ -441,7 +444,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  const apart=vary(.35,2.1,1.14),way=vary(-1.1,1.1,0),ax=apart*Math.cos(way),ay=apart*Math.sin(way)
  const D=[vary(4.2,6.8,5.35),vary(4.1,7.2,5.4),vary(4.2,6.8,5.35),vary(4.1,7.2,5.4)]
  const L=[vary(-.1,.25,.07),vary(.35,.72,.56),vary(4.9,8.4,6.4),vary(3.9,7.8,5.9),vary(.18,.55,.38),vary(.14,.42,.33)]
- const wander=random&&waves(random,6,.075,.12,.5),swell=random&&waves(random,5,.03,.15,.8)
+ const {ends:many=1,wander:loose=1}=p.flow??{},wander=random&&waves(random,6,.075*loose,.12,.5),swell=random&&waves(random,5,.03,.15,.8)
  let seed=(53917+id*373891)>>>0
  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
   const k=i+j*W,[u,h,v]=metric(P,k,i===0?left:i===W-1?right:middle,j===0?lower:j===H-1?upper:center)
@@ -497,7 +500,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  const own=was=>random?Math.floor(4294967296*random()):was
  if(random){
   openSpacing(fx,fy,W,H,.03,.24)
-  scatterRidges(fx,fy,W,H,random,Math.round(vary(.7,1.3)*60),[.15*W,.18*H,.85*W,.86*H],3,20,3)
+  scatterRidges(fx,fy,W,H,random,Math.round(vary(.7,1.3)*60*many),[.15*W,.18*H,.85*W,.86*H],3,20,3)
  }else branchPairs(fx,fy,W,H,3482+id,9,9)
  relaxPhase(a,b,fx,fy,W,69,watch&&(n=>watch('relax',{n,a,b,W,H})))
  // Unwrap locally around each cell's predicted frequency. Evaluate at
@@ -577,7 +580,7 @@ export function grow(texture,field){
   let pattern=field.profile.patterns?.[index]??'auto'
   if(!['auto','loop','reverse','arch','whorl'].includes(pattern))throw RangeError('Unsupported fingerprint pattern')
   if(pattern==='auto'&&identity>0)pattern=pickPattern(identity,id,partNamed(field.profile.part).odds,extra)
-  const key=pattern+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.shaft,p.pads,p.knuckle,slope].map(v=>v.toFixed(5)).join('/')
+  const key=pattern+'/'+(p.flow?p.flow.ends+','+p.flow.wander:'')+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.shaft,p.pads,p.knuckle,slope].map(v=>v.toFixed(5)).join('/')
   let item=cache.get(key)
   if(!item){
    item=solve(p,id,slope,K,pattern,spacing,identity,null,extra)
