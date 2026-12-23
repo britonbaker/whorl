@@ -6,7 +6,7 @@ import {palmCreases,palmTraits} from '../../src/creases/index.js'
 // package) as a baseline.
 import {legacyPalmLayer} from './legacy/index.js'
 import {sample} from './fixture.mjs'
-import {WRIST_END} from '../../src/creases/palm.js'
+import {WRIST_END,canvas,stroke} from '../../src/creases/palm.js'
 
 // The most the valley mask asks within a chart unit of a point.
 const valleyAt=(layer,x,y)=>{
@@ -405,4 +405,25 @@ test('the old look is kept as a layer of the same kind',()=>{
   for(const h of old.height){assert.ok(Number.isFinite(h));low=Math.min(low,h)}
   assert.ok(low<-.2&&low>-1.2)
   assert.ok(old.valley.every(v=>v>=0&&v<=1))
+})
+
+test('the valley of a palm line follows its drawn depth to nothing at its ends',()=>{
+  // One line across the chart, 0.1 mm deep in the middle and running out
+  // to nothing at both ends, marked as firmly as a fold's hairline is.
+  const N=512,c=canvas(N),D=.1,env=x=>Math.sin(Math.PI*(x+30)/60)**2
+  const pts=[];for(let x=-30;x<=30;x+=.25)pts.push({x,y:40,d:D*env(x),w:.6})
+  stroke(c,pts,{level:1,mark:1,line:.2,e:.06})
+  const at=(x,y)=>c.valley[Math.floor((y+10)*N/100)*N+Math.floor((x+50)*N/100)]
+  // Across the line at x: the valley on the line, and how far either side it stays above a fifth of its full strength.
+  const across=x=>{let r=0;while(r<5&&at(x,40+r)>.2)r+=100/N;return {peak:at(x,40),reach:r}}
+  const body=across(0)
+  assert.ok(body.peak>.75&&body.reach>.3,`body ${JSON.stringify(body)}`)
+  for(const x of [-25,-20,-15,15,20,25]){
+    const left=env(x),{peak,reach}=across(x)
+    // No stronger than the depth left, and no wider than its square root
+    // allows: no bare smudge outlasts the groove.
+    assert.ok(peak<=left+.05,`x ${x}: valley ${peak.toFixed(3)} with ${left.toFixed(3)} of the depth left`)
+    assert.ok(reach<=Math.sqrt(left)*body.reach+2*100/N,`x ${x}: ${reach.toFixed(2)} wide with ${left.toFixed(3)} of the depth left`)
+  }
+  assert.ok(across(-29.5).peak<.01&&across(29.5).peak<.01)
 })

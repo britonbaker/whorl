@@ -36,6 +36,8 @@ middle of the palm. It fades within a centimetre on the little finger's
 side, over about three toward the thumb, and over the wrist. Folds and the
 furrows between ridges hold more. Everything scales with how pigmented the
 hand is. On light skin the folds are a little darker and warmer instead.
+A light palm is as light as the back but a little pinker, most of all on the
+fingertips and pads.
 
 How light the palm is comes from two fitted numbers: palm L* = 46.5 +
 0.262 x L* of the skin elsewhere, never darker than that skin. It is a
@@ -51,5 +53,7 @@ least squares fit to 15 people, Table 1 of
 - Only lightness was measured in people. The hues, the crease colour and the
   red of the fingertips are set by eye. The width of the fade was matched to
   one public-domain photograph of one dark-skinned hand.
+- The pink of light palms was set from three photographs of palms and one of a
+  palm beside its wrist, not from measurements of people.
 - Albedo is treated as if it were the measured skin colour.
 - Freckles, dark patches on the palm and nail bands are not drawn.

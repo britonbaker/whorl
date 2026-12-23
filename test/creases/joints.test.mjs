@@ -79,7 +79,7 @@ test('at rest the wrist creases are far fainter than a finger crease',()=>{
 // where its ask is complete (all mm), and the ask at a drawn depth.
 function strips(style){
   const src=jointGLSL([style],1),out=[]
-  for(const m of src.matchAll(/s(\d)=s;c\1=(?:smoothstep\(([\d.]+),([\d.]+),d\)|min\(1\.,d\/([\d.]+)\));[\s\S]*?part=max\(part,c\1\*\(1\.-smoothstep\(([\d.]+),([\d.]+)\+length\(ds\),abs\(s\+rag\)\)\)\);/g)){
+  for(const m of src.matchAll(/s(\d)=s;c\1=(?:smoothstep\(([\d.]+),([\d.]+),d\)|min\(1\.,d\/([\d.]+)\))\*tail;[\s\S]*?part=max\(part,c\1\*\(1\.-smoothstep\(([\d.]+)\*slim,([\d.]+)\*slim\+length\(ds\),abs\(s\+rag\)\)\)\);/g)){
     const from=m[2]?+m[2]:0,full=+(m[3]??m[4])
     out[+m[1]]={from,full,clear:+m[5],end:+m[6],ask:d=>from?smooth(from,full,d):Math.min(1,d/full)}
   }
@@ -168,7 +168,7 @@ test('the wrist parts ridges no more than it did, and carries no cleft',()=>{
 test('a fine sharp line runs along the bottom of each digit crease',()=>{
   for(const k of ['tip','middle','base','thumb']){
     const src=jointGLSL([STYLES[k]],1)
-    assert.equal(src.match(/creaseCleft\(s,ds,arc,darc,1\.\*creaseCleftDepth\(d\),size,/g).length,STYLES[k].lines.length)
+    assert.equal(src.match(/creaseCleft\(s,ds,arc,darc,1\.\*creaseCleftDepth\(d\)\*slim,size,/g).length,STYLES[k].lines.length)
   }
   // Depth of the cleft in a crease d mm deep, as the shader works it out.
   const cleft=+jointDeclGLSL.match(/#define CLEFT ([\d.]+)/)[1]
@@ -203,7 +203,7 @@ test('a fine sharp line runs along the bottom of each digit crease',()=>{
 // from the shader: per line a function of the distance from the line (mm).
 function asks(style){
   const src=jointGLSL([style],1),out=[]
-  for(const m of src.matchAll(/float x=max\(0\.,abs\(s\)-([\d.]+)\),fw=length\(ds\),t=min\(1\.,x\/\(([\d.]+)\+fw\)\),v=x\/\(([\d.]+)\+fw\),u=x\/\(([\d.]+)\+fw\);\s*part=max\(part,([\d.]+)\*c(\d)\*\(1\.-t\*t\)\*\(1\.-t\*t\)\*\(([\d.]+)\/\(1\.\+v\*v\)\+([\d.]+)\/\(1\.\+u\*u\)\)\);/g)){
+  for(const m of src.matchAll(/float x=max\(0\.,abs\(s\)-([\d.]+)\*slim\),fw=length\(ds\),t=min\(1\.,x\/\(([\d.]+)\*slim\+fw\)\),v=x\/\(([\d.]+)\*slim\+fw\),u=x\/\(([\d.]+)\*slim\+fw\);\s*part=max\(part,([\d.]+)\*c(\d)\*\(1\.-t\*t\)\*\(1\.-t\*t\)\*\(([\d.]+)\/\(1\.\+v\*v\)\+([\d.]+)\/\(1\.\+u\*u\)\)\);/g)){
     const [core,reach,near,far,peak,n,fast,slow]=m.slice(1).map(Number)
     const ask=d=>{const x=Math.max(0,Math.abs(d)-core),t=Math.min(1,x/reach),v=x/near,u=x/far;return peak*(1-t*t)**2*(fast/(1+v*v)+slow/(1+u*u))}
     out[n]={core,reach,peak,fast,slow,ask,out:level=>{let d=0;while(ask(d)>level)d+=.002;return d}}
@@ -427,4 +427,32 @@ test('a foot gets two creases a toe: under the bulb and where the toe meets the 
   const plain=digitCreases([{joints:toes[0],root:'web'}],{face:[0,-1,0],unitsPerMM:1})
   assert.ok(Math.abs(dist(toes[0][0],plain[0].at)/dist(toes[0][0],toes[0][1])-.51)<.01)
   assert.equal(plain[0].style,'base')
+})
+
+test('a crease thins out to nothing where it ends round the digit, in depth, width and its ask of the ridges',()=>{
+  const src=jointGLSL([STYLES.middle],1)
+  // tail: 1 across the folding side, 0 where the crease has ended. Depth
+  // follows it; widths follow its square root.
+  assert.ok(src.includes('float tail=smoothstep(-.25,.25,q.y/radius)*(1.-smoothstep(wrap.x,wrap.y,abs(phi)))*(1.-smoothstep(side.x,side.y,abs(q.x)/radius)),slim=sqrt(tail);'))
+  assert.ok(src.includes('float w=near*front*tail;')&&src.includes('float deep=w*size*(1.+gain*load),wide=(1.+.35*load)*slim;'))
+  assert.equal(src.match(/creaseLine\(s,ds,d,[\d.]+\*size\*wide,/g).length,STYLES.middle.lines.length)
+  // The ask, as a ridge-thinning host gets it, for the deepest line of a
+  // middle joint closed all the way: drawn two and a half times as deep,
+  // so deep that its strength alone would stay full almost to the end.
+  const {lines}=asks(STYLES.middle),{ask:soft,core,reach}=lines[0],[,depth]=STYLES.middle.lines[0]
+  const [,,full,from]=[1.1,.3,.085,.04],strength=d=>{const t=Math.min(1,Math.max(0,(d-from)/(full-from)));return t*t*(3-2*t)}
+  const at=(tail,x)=>{const slim=Math.sqrt(tail),d=depth*DEPTH*2.5*tail
+    return strength(d)*tail*soft(Math.max(0,Math.abs(x)-core*slim)/slim+core)}
+  const wide=(tail,level)=>{let x=0;while(at(tail,x)>level)x+=.001;return x}
+  let last={peak:Infinity,width:Infinity}
+  for(const tail of [1,.7,.5,.3,.15,.05,.01]){
+    const peak=at(tail,0),width=wide(tail,.3*at(1,0))
+    // No stub: the line gets fainter and narrower together as it runs out.
+    assert.ok(peak<=tail+1e-9&&peak<=last.peak,`tail ${tail}: peak ${peak}`)
+    assert.ok(width<=Math.sqrt(tail)*wide(1,.3*at(1,0))+.002&&width<=last.width,`tail ${tail}: ${width} mm`)
+    last={peak,width}
+  }
+  assert.ok(at(.3,0)<.35,'well before its end the ask is under a third')
+  assert.equal(at(.01,0),0)
+  assert.ok(core+reach>0)
 })

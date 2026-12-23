@@ -383,18 +383,18 @@ const lines=style=>{
         vec2 ds=dv-(${f(2*bow)}*arc/size+tilt+.0806*cos(a1)+.0581*cos(a2))*darc;
         float d=${f(depth)}*deep${broken?`*(${f(1-broken)}+${f(broken)}*smoothstep(-.5,.5,sin(.21*arc/size+4.*ph)+.4*sin(.47*arc/size+7.*ph)))`:''};
         ${style.round===false?'creaseWrinkle':'creaseLine'}(s,ds,d,${f(bank)}*size*wide,grad,fold);${cleft?`
-        creaseCleft(s,ds,arc,darc,${f(cleft)}*creaseCleftDepth(d),size,seed+${f(5.3*n)},grad);`:''}
-        s${n}=s;c${n}=${from>0?`smoothstep(${f(from)},${f(full)},d)`:`min(1.,d/${f(full)})`};
+        creaseCleft(s,ds,arc,darc,${f(cleft)}*creaseCleftDepth(d)*slim,size,seed+${f(5.3*n)},grad);`:''}
+        s${n}=s;c${n}=${from>0?`smoothstep(${f(from)},${f(full)},d)`:`min(1.,d/${f(full)})`}*tail;
         if(creaseTaper>.5){
           // Soft shoulders: the groove itself, then a long ramp for the
           // ridges to thin out along, level at both ends. Where the
           // shoulders of two lines overlap, the larger one counts.
-          float x=max(0.,abs(s)-${f(.5*core*thin)}),fw=length(ds),t=min(1.,x/(${f(reach*thin)}+fw)),v=x/(${f(near*thin)}+fw),u=x/(${f(far*thin)}+fw);
+          float x=max(0.,abs(s)-${f(.5*core*thin)}*slim),fw=length(ds),t=min(1.,x/(${f(reach*thin)}*slim+fw)),v=x/(${f(near*thin)}*slim+fw),u=x/(${f(far*thin)}*slim+fw);
           part=max(part,${f(depth<.3?faint:1)}*c${n}*(1.-t*t)*(1.-t*t)*(${f(SHARE)}/(1.+v*v)+${f(1-SHARE)}/(1.+u*u)));
         }else{
           // A clear strip. Its edge wanders, so the ridges do not all stop on one line.
-          float rag=${f(Math.min(1,half/.55))}*size*(.2*sin(1.6*arc/size+1.3*seed+${f(n)})+.1*sin(4.3*arc/size+2.9*seed));
-          part=max(part,c${n}*(1.-smoothstep(${f(half)},${f(half+edge)}+length(ds),abs(s+rag))));
+          float rag=${f(Math.min(1,half/.55))}*size*slim*(.2*sin(1.6*arc/size+1.3*seed+${f(n)})+.1*sin(4.3*arc/size+2.9*seed));
+          part=max(part,c${n}*(1.-smoothstep(${f(half)}*slim,${f(half+edge)}*slim+length(ds),abs(s+rag))));
         }
       }`}).join('\n      ')}
       ${style.end?(([n,soft])=>`{
@@ -446,9 +446,16 @@ export const jointGLSL=(styles,count)=>`
       vec2 wrap=vec2(${WRAP.map(f)}),side=vec2(${SIDE.map(f)});
         ${pick(styles,s=>`gain=${f(s.gain??GAIN)};wrap=vec2(${(s.wrap??WRAP).map(f)});side=vec2(${(s.side??SIDE).map(f)});rows=${f(s.back??0)};`)}
       // Folding side: flexion creases. They deepen and widen as the joint closes.
-      float w=near*front*smoothstep(-.25,.25,q.y/radius)*(1.-smoothstep(wrap.x,wrap.y,abs(phi)))*(1.-smoothstep(side.x,side.y,abs(q.x)/radius));
+      // tail: how much of a crease still runs here, 1 across the folding
+      // side, falling to 0 where it ends round the side of the digit. Its
+      // depth falls with tail, its width, its cleft and the width of its
+      // ask of the ridges with the square root, and the ask itself with
+      // tail too, so a crease thins out to nothing instead of stopping as
+      // a blunt stub, however deep a closed joint draws it.
+      float tail=smoothstep(-.25,.25,q.y/radius)*(1.-smoothstep(wrap.x,wrap.y,abs(phi)))*(1.-smoothstep(side.x,side.y,abs(q.x)/radius)),slim=sqrt(tail);
+      float w=near*front*tail;
       if(w>.001){
-        float deep=w*size*(1.+gain*load),wide=1.+.35*load;
+        float deep=w*size*(1.+gain*load),wide=(1.+.35*load)*slim;
         ${pick(styles,lines)}
         folds+=min(1.,fold)*min(1.,2.*w);
         shut+=min(1.,fold)*min(1.,2.*w)*clamp(load,0.,1.);

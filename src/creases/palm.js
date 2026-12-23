@@ -78,8 +78,9 @@ function resample(line,step){
 }
 
 // The raster target. Three levels of groove so that a hairline is not
-// swallowed by the bank of a major fold it crosses.
-function canvas(N){
+// swallowed by the bank of a major fold it crosses. canvas and stroke are
+// exported for the tests only: the package's interface is src/index.js.
+export function canvas(N){
   const size=N*N
   // Line widths follow the texel, so a line is as crisp as the map can
   // hold and no crisper: about 0.3 chart units for the hairline of a fold
@@ -100,7 +101,7 @@ function canvas(N){
 // Each texel reads depth and width from the nearest point of the path.
 // That is smooth as long as the path does not bend more tightly than the
 // reach of its banks (5.5 widths), which the paths below never do.
-function stroke(c,pts,{level=0,e=.16,tone=1,line=.13,mark=0,id=0}={}){
+export function stroke(c,pts,{level=0,e=.16,tone=1,line=.13,mark=0,id=0}={}){
   if(pts.length<2)return
   const {N,scale,near,par}=c,inv=1/scale,reach=5.5
   let X0=N,X1=-1,Y0=N,Y1=-1
@@ -118,6 +119,12 @@ function stroke(c,pts,{level=0,e=.16,tone=1,line=.13,mark=0,id=0}={}){
     }
   }
   const groove=c.groove[level],last=pts.length-1
+  // The line's depth where it is deepest. Its valley mask is measured
+  // against that, so it keeps its strength along the body of the line and
+  // follows the drawn depth to nothing where the line runs out: the mask
+  // narrows with the square root of the depth left and weakens with it,
+  // and no bare smudge outlasts the groove at the end of a long line.
+  const deepest=pts.reduce((m,p)=>Math.max(m,p.d),0)
   for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){
     const q=y*N+x,d2=near[q]
     if(d2===Infinity)continue
@@ -130,7 +137,8 @@ function stroke(c,pts,{level=0,e=.16,tone=1,line=.13,mark=0,id=0}={}){
     if(id)c.owner[q]+=id*g*g*g
     // mark sets how firmly a line registers whatever its depth: a hairline
     // is shallow, but it still parts the ridges it crosses.
-    const k=sm/(line*w+.1),v=share*tone*Math.min(1,Math.max(d/.7,mark*Math.min(1,d/.02)))*(.8*Math.exp(-k*k)+.2*Math.exp(-k*k/9))
+    const left=Math.min(1,d/deepest),k=sm/((line*w+.1)*Math.sqrt(left))
+    const v=share*tone*Math.min(1,Math.max(d/.7,mark*Math.min(1,deepest/.02)*left))*(.8*Math.exp(-k*k)+.2*Math.exp(-k*k/9))
     c.valley[q]=1-(1-c.valley[q])*(1-Math.min(1,v))
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "whorl-three",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Fingerprints, palm prints, creases and palm color for hands in Three.js. One call on a rigged character.",
   "type": "module",
   "license": "MIT",

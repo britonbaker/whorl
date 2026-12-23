@@ -1,4 +1,4 @@
-import {BufferAttribute,Color,Vector3} from 'three'
+import {BufferAttribute,Color,Vector3,Vector4} from 'three'
 import {palmColor,palmThinning,palmLightness,lightness,thin,luminance,nailColor,BROWN,BLOOD} from './model.js'
 export {palmColor,palmThinning,palmLightness,lightness,thin,nailColor}
 
@@ -143,7 +143,7 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
   const hand=whorl?.hand??(unitsPerMM?{unitsPerMM,part:'none'}:null)
   const start=volar?Float32Array.from(volar):Float32Array.from({length:n},(_,i)=>Math.min(1,Math.abs(cover.getW(i))+(under?.getZ(i)??0)))
   const map=pigmentMap(g,start,hand,{seed}),attr=new BufferAttribute(map,2)
-  const gain={value:new Vector3()},amount={value:new Vector3()}
+  const gain={value:new Vector3()},amount={value:new Vector4()}
   g.setAttribute('tonePigment',attr)
   let back,palmNow
   function set(next,scale=contrast,own=chosen){
@@ -156,17 +156,17 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
     // How pigmented the hand is, from none to deep. All that pigment does,
     // in the creases, on the joints and in the furrows, goes by this.
     const deep=Math.min(1,Math.max(0,Math.log(luminance(palm)/Math.max(luminance(back),1e-4))/1.1))
-    amount.value.set(deep,creases,blood)
+    amount.value.set(deep,creases,blood,(1-smooth(.1,.6,deep))*(.4+.6*smooth(60,78,lightness(back))))
     return tone
   }
   const prev=m.onBeforeCompile,key=m.customProgramCacheKey
-  const cache=()=>key.call(m)+'/whorl-tone-5'
+  const cache=()=>key.call(m)+'/whorl-tone-6'
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     shader.uniforms.toneGain=gain;shader.uniforms.toneAmount=amount
     shader.vertexShader='attribute vec2 tonePigment; varying vec2 vTonePigment;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTonePigment=tonePigment;')
     // After the ridges and creases have been worked out, ahead of the light.
-    shader.fragmentShader='uniform vec3 toneGain,toneAmount; varying vec2 vTonePigment;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`{
+    shader.fragmentShader='uniform vec3 toneGain; uniform vec4 toneAmount; varying vec2 vTonePigment;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`{
   float left=vTonePigment.x,deep=toneAmount.x;
   #ifdef WHORL_FOLD
     // Pigment gathers where the palm folds.
@@ -179,7 +179,12 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
   float extra=max(0.,left-1.);left+=2.4*extra*smoothstep(0.,.05,extra);
   float half_=4.*clamp(left,0.,1.)*(1.-clamp(left,0.,1.));
   vec3 shift=(1.-left)*toneGain+deep*half_*${glsl(BROWN)};
-  // Pigment hides blood; pale skin all over already shows its own.
+  // Pigment hides blood. On light skin the palm is as light as the back but
+  // a little pinker, most of all on the fingertips and pads: read from
+  // photographs of light palms, by hue alone, so its lightness stays put.
+  float pale=toneAmount.w;
+  shift+=toneAmount.z*pale*(1.-min(left,1.))*vec3(.04,-.018,.005);
+  shift+=toneAmount.z*vTonePigment.y*pale*(1.-min(left,1.))*vec3(.02,-.13,-.04);
   shift+=toneAmount.z*vTonePigment.y*(.25+.55*deep)*(1.-min(left,1.))*${glsl(BLOOD)};
   shift+=extra*(1.-smoothstep(.1,.6,deep))*vec3(-.05,-.42,-.36)+toneAmount.z*vTonePigment.y*deep*(1.-min(left,1.))*vec3(0.,.04,.06);
   #ifdef WHORL_FOLD
