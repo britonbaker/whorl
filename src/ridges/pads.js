@@ -427,6 +427,16 @@ function scatterRidges(fx,fy,W,H,random,count,[x0,y0,x1,y1],lo,hi,apart){
   }
  }
 }
+// Which way a ridge runs at a cell of the chart if it lies in the plane that
+// holds the cell and a line straight across the finger at height y0, depth z0.
+function slice(P,k,i,j,y0,z0){
+ const at=(a,b)=>{const q=3*(Math.min(W-1,Math.max(0,a))+W*Math.min(H-1,Math.max(0,b)));return [P[q],P[q+1],P[q+2]]}
+ const sub=(a,b)=>a.map((x,n)=>x-b[n]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+ const u=sub(at(i+1,j),at(i-1,j)),v=sub(at(i,j+1),at(i,j-1)),normal=cross(u,v),e=cross(normal,u)
+ const run=cross(normal,[0,z0-P[3*k+2],P[3*k+1]-y0])
+ const lu=Math.hypot(...u),le=Math.hypot(...e);if(!(lu>1e-6&&le>1e-9))return null
+ const c=dot(run,u)/lu,s=dot(run,e)/le;return c<0?Math.atan2(-s,-c):Math.atan2(s,c)
+}
 // identity 0 is the reference hand, whose shape is written out here. Anyone
 // else has a flow of their own: where the core lies and how it tilts, how
 // far off the deltas are, how wide the ridges run and how they wander. Ridges
@@ -481,6 +491,8 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
   if(t>p.end){
    const beta=(t-p.end)/p.cap,theta=span*(i/(W-1)-.5),up=Math.sin(beta),out=Math.cos(beta)*Math.cos(theta)+1.05
    over=Math.atan2(-up*Math.sin(theta),out*Math.cos(beta)+up*up*Math.cos(theta))
+   // That is for a round end. One that reaches further back is cut the same way, but by its own shape.
+   if(p.lean>LEAN)over=slice(P,k,i,j,p.end,p.h-(p.lean-LEAN)*p.R-1.05*p.cap)??over
   }
   const onPad=ramp(-.33*p.len,.33*p.len,t)*(1-ramp(p.end,p.end+p.cap*1.25,t))
   let turn=.072*Math.sin(t*.29+id)+.10*hand+.055*skew

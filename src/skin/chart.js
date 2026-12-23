@@ -47,7 +47,7 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
   L.fingers.forEach((f,d)=>{
     const c=f.map(pt),thumb=d===0||(L.secondThumb&&d===L.fingers.length-1),pad=thumb?face.clone().multiplyScalar(.45).addScaledVector(across,d?-.9:.9):face
     if(c.length<4)c.push(c[2].clone().addScaledVector(c[2].clone().sub(c[1]).normalize(),22))
-    for(let k=0;k<3;k++){const a=c[k],b=c[k+1],run=b.clone().sub(a).normalize(),back=thumb?pad.clone().projectOnPlane(run).negate():across.clone().cross(run);if(!thumb&&back.dot(face)>0&&run.dot(forward)>.3)back.negate();bones.push({a,b,run,back:back.normalize(),finger:1})}
+    for(let k=0;k<3;k++){const a=c[k],b=c[k+1],run=b.clone().sub(a).normalize(),back=thumb?pad.clone().projectOnPlane(run).negate():across.clone().cross(run);if(!thumb&&back.dot(face)>0&&run.dot(forward)>.3)back.negate();bones.push({a,b,run,back:back.normalize(),finger:1,end:k===2?d:-1})}
     bones.push({a:wrist,b:c[0],run:c[0].clone().sub(wrist).normalize(),back:thumb?face.clone().negate().lerp(pad.clone().negate(),.4).normalize():face.clone().negate(),finger:0})
     for(let k=thumb?1:0;k<3;k++)knuckles.push({at:c[k],behind:k?bones.at(-5+k).run:bones.at(-1).run,before:k?c[k].distanceTo(c[k-1]):c[0].distanceTo(wrist),after:c[k+1].distanceTo(c[k]),run:bones.at(-4+Math.min(k,2)).run,kind:thumb?(k===2?1:0):k,size:k===0?11:k===1?8.5:6.5,back:bones.at(-4+Math.min(k,2)).back})
   })
@@ -71,15 +71,27 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
     if(rim.size)inward=spread(n,links,[...rim])
   }
 
-  const FB=new Float64Array(3*n),FP=new Float64Array(3*n),up=new Float32Array(n),finger=new Float32Array(n),knuckle=new Float32Array(n),dir=new Vec(),back=new Vec()
+  const FB=new Float64Array(3*n),FP=new Float64Array(3*n),up=new Float32Array(n),finger=new Float32Array(n),knuckle=new Float32Array(n),last=new Int8Array(n).fill(-1),dir=new Vec(),back=new Vec()
   for(let i=0;i<n;i++){
-    q.fromArray(P,3*i);dir.set(0,0,0);back.set(0,0,0);let all=0,fing=0
-    for(const s of bones){const len=s.b.distanceTo(s.a),t=Math.min(1,Math.max(0,a.copy(q).sub(s.a).dot(s.run)/len)),d=a.copy(s.a).addScaledVector(s.run,t*len).distanceToSquared(q),w=1/(d+9)**3;dir.addScaledVector(s.run,w);back.addScaledVector(s.back,w);all+=w;fing+=w*s.finger}
+    q.fromArray(P,3*i);dir.set(0,0,0);back.set(0,0,0);let all=0,fing=0,most=0
+    for(const s of bones){const len=s.b.distanceTo(s.a),t=Math.min(1,Math.max(0,a.copy(q).sub(s.a).dot(s.run)/len)),d=a.copy(s.a).addScaledVector(s.run,t*len).distanceToSquared(q),w=1/(d+9)**3;dir.addScaledVector(s.run,w);back.addScaledVector(s.back,w);all+=w;fing+=w*s.finger;if(w>most){most=w;last[i]=s.end??-1}}
     finger[i]=fing/all;b.fromArray(N,3*i);up[i]=b.dot(back.normalize())
     // Over the end of a finger each sheet keeps going the way it was: the back's down over the tip, the palm side's up over it.
     dir.normalize();const lean=Math.max(0,dir.dot(b));a.copy(dir).addScaledVector(back,-1.2*lean).projectOnPlane(b).normalize().toArray(FB,3*i);a.copy(dir).addScaledVector(back,1.2*lean).projectOnPlane(b).normalize().toArray(FP,3*i)
     let k=0;for(const j of knuckles){const l=a.copy(q).sub(j.at).dot(j.run),r=a.addScaledVector(j.run,-l).length();k=Math.max(k,Math.exp(-((l/j.size)**2))*smooth(2.4*j.size,1.5*j.size,r))}
     knuckle[i]=k*smooth(-.1,.45,up[i])
+  }
+  // The very ends of the digits, from under the nail's free edge round to the
+  // pad, have ridges or nothing: no fine skin. A point is there if it faces
+  // the way the digit points, near its end, or lies in its last few millimetres.
+  const tip=new Float32Array(n)
+  for(const s of bones)if(s.end>=0){
+    let end=-Infinity,wide=0,some=0;const own=[];for(let i=0;i<n;i++)if(last[i]===s.end)own.push([i,a.fromArray(P,3*i).sub(s.b).dot(s.run),a.projectOnPlane(s.run).length()])
+    for(const o of own)end=Math.max(end,o[1])
+    for(const [,l,r] of own)if(end-l>4&&end-l<14){wide+=r;some++}
+    // Seven millimetres is an ordinary fingertip's half width; a cartoon one is thicker.
+    const size=some?Math.min(3,Math.max(.7,wide/some/7)):1
+    for(const [i,l] of own){const e=(end-l)/size,lean=a.fromArray(N,3*i).dot(s.run);tip[i]=Math.max(smooth(.1,.45,lean)*smooth(12,8,e),smooth(5,2.5,e))}
   }
   // 0 in the middle of the back to 1 in the middle of the palm side.
   const pick=ok=>{const s=[];for(let i=0;i<n;i++)if(ok(up[i]))s.push(i);return s},dB=spread(n,links,pick(u=>u>.6)),dP=spread(n,links,pick(u=>u<-.6)),side=new Float32Array(n)
@@ -136,7 +148,7 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
     const shown=(g.show?g.show[i]:1)*(inward?smooth(0,fade,inward[w]):1)
     // Skin is never laid out by ruler: let the rows wander a little.
     const n=(s,f)=>drift(P[3*w]/f,P[3*w+1]/f,P[3*w+2]/f,seed+s),x=n(1,5)+1.4*n(2,14),y=.8*n(3,5)+1.6*n(4,14)
-    chart.set([A.X[w]+x,A.Y[w]+y,B.X[w]+x,B.Y[w]+y],4*i);field.set([side[w],knuckle[w],finger[w],.5+.5*(.72*n(11,19)+.28*n(12,7))-2*(1-shown)],4*i)}
+    chart.set([A.X[w]+x,A.Y[w]+y,B.X[w]+x,B.Y[w]+y],4*i);field.set([side[w],knuckle[w],finger[w]+tip[w],.5+.5*(.72*n(11,19)+.28*n(12,7))-2*(1-shown)],4*i)}
   if(!chart.every(Number.isFinite)||!field.every(Number.isFinite))throw Error('the skin could not be laid over this shape')
   const flat=v=>v.toArray()
   return {chart,field,knuckles:knuckles.map(j=>({...j,at:flat(j.at),run:flat(j.run),behind:flat(j.behind),back:flat(j.back),side:flat(j.run.clone().cross(j.back))})),area:[A.area,B.area]}

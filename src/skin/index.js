@@ -100,6 +100,8 @@ const fragment=`{
   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
   float foot=max(length(dx),length(dy))/(skinMM*vSkinScale);
   float bare=clamp(skinBare,0.,1.)*skinGrowth;
+  // Past one, the third part says how near the very end of a digit this is. No fine skin there.
+  float digit=min(1.,vSkinField.z);bare*=1.-smoothstep(0.,.8,vSkinField.z-1.);
   // Below nothing the skin has ended: the arm of a whole body, say.
   bare*=smoothstep(-1.,0.,vSkinField.w);
   #ifdef WHORL_VALLEY
@@ -111,7 +113,7 @@ const fragment=`{
   // On the palm side, where the prints end, the skin is far finer than on the back.
   bare*=1.-.75*smoothstep(.5,.78,vSkinField.x);
   if(cover>.002){
-    float old=skinLook.x,dry=max(0.,skinLook.y),oily=max(0.,-skinLook.y),big=vSkinField.y*(1.-vSkinField.z);
+    float old=skinLook.x,dry=max(0.,skinLook.y),oily=max(0.,-skinLook.y),big=vSkinField.y*(1.-digit);
     float pale=smoothstep(.06,.4,dot(diffuseColor.rgb,vec3(.21,.72,.07)));
     // The two sheets meet on the sides of the hand, along a ragged line.
     float wander=skinSoft(vSkinChart.xy/7.)-.5,uneven=skinSoft(vSkinChart.xy/11.+40.),t=smoothstep(.47,.53,vSkinField.x+.25*wander);
@@ -122,7 +124,7 @@ const fragment=`{
       // Softer from further off, and in pale skin, which light passes through more.
       vec4 k=skinDeep*mix(vec4(1.1,1.1,1.25,1.2),vec4(1.),smoothstep(.03,.1,foot))*(1.-.15*smoothstep(.035,.13,foot))*(1.-.22*pale);
       // Fingers are nearly smooth but for fine lines across. The big knuckles are blocky, and deep all over.
-      k*=mix(vec4(1.),vec4(.62,.3,.9,.8),vSkinField.z)*mix(vec4(1.),vec4(1.25,1.25,1.,1.),vSkinField.y*vSkinField.z)*(1.+vec4(1.1,1.35,0.,.2)*big);
+      k*=mix(vec4(1.),vec4(.62,.3,.9,.8),digit)*mix(vec4(1.),vec4(1.25,1.25,1.,1.),vSkinField.y*digit)*(1.+vec4(1.1,1.35,0.,.2)*big);
       // Skin drawn tight over a bent joint loses most of its lines.
       float tight=smoothstep(.08,.6,vSkinBend)*vSkinField.y*vSkinJoint.w;k*=1.-.72*tight;
       // Nowhere is it equally strong for long.
@@ -132,13 +134,13 @@ const fragment=`{
       if(t>0.)r+=t*skinSheet(vSkinChart.zw+skinShift.yx+17.,bx_,by_,foot,k);
       // With age the skin gathers in long fine creases that cross, over everything finer.
       // They are shape, and only faintly darker inside.
-      if(old>.02){vec2 deep=old*(1.-.7*tight)*(1.-.35*vSkinField.z)*vec2(.17*(.3+1.4*uneven),.17*(.3+1.4*skinSoft(vSkinChart.xy/9.+70.)));
+      if(old>.02){vec2 deep=old*(1.-.7*tight)*(1.-.35*digit)*vec2(.17*(.3+1.4*uneven),.17*(.3+1.4*skinSoft(vSkinChart.xy/9.+70.)));
         // No two creases keep an even distance for long.
         vec2 stray=vec2(1.,2.4)*vec2(wander,uneven-.5)+vec2(0.,.9)*(skinSoft(vSkinChart.xy/3.7+12.)-.5);
         if(t<1.)r+=(1.-t)*vec3(1.,1.,.07)*skinCrepe(vSkinChart.xy+stray,ax,ay,foot,deep);
         if(t>0.)r+=t*vec3(1.,1.,.07)*skinCrepe(vSkinChart.zw+stray,bx_,by_,foot,deep);}
       // Dry skin is stiff: each little face stands up plump between its lines.
-      if(dry>.15){vec4 plump=smoothstep(.15,1.,dry)*(1.-.75*smoothstep(.1,.5,foot))*(1.-.6*tight)*(1.-.5*vSkinField.z)*(.6+.8*uneven)*vec4(.42,.36,0.,0.);
+      if(dry>.15){vec4 plump=smoothstep(.15,1.,dry)*(1.-.75*smoothstep(.1,.5,foot))*(1.-.6*tight)*(1.-.5*digit)*(.6+.8*uneven)*vec4(.42,.36,0.,0.);
         if(t<1.)r.xy+=(1.-t)*skinSlope(vSkinChart.xy+skinShift,ax,ay,max(.12,foot),2.3,plump).xy;
         if(t>0.)r.xy+=t*skinSlope(vSkinChart.zw+skinShift.yx+17.,bx_,by_,max(.12,foot),2.3,plump).xy;}
       // From very near, the outermost skin is a crisscross of tiny flakes, and their edges catch the light.
@@ -159,7 +161,7 @@ const fragment=`{
     if(skinMarks.x>.01){
       // The net again, turned along the hand and drawn very large, makes a fair web of veins.
       float v=textureLod(skinNet,(vSkinChart.yx+vec2(210.,65.)+skinShift)/${(NET.mm*24).toFixed(1)},1.2).r;
-      v=smoothstep(.12,.62,v)*(1.-vSkinField.z)*(1.-.8*vSkinField.y)*back*(.35+uneven);
+      v=smoothstep(.12,.62,v)*(1.-digit)*(1.-.8*vSkinField.y)*back*(.35+uneven);
       shift-=skinMarks.x*v*mix(vec3(.16,.13,.1),vec3(.24,.11,.02),pale);
     }
     float patches=0.;vec2 rough=vec2(0.);

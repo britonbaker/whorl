@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {Vector3} from 'three'
 import {existsSync,readFileSync} from 'node:fs'
 import {seedOf} from '../../src/skin/seed.js'
 import {growNet} from '../../src/skin/net.js'
@@ -35,6 +36,14 @@ for(const name of ['n_b0','n_h1','stub','long']){
     const b=readFileSync(file),{scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),'')
     let mesh;scene.traverse(o=>{if(o.isSkinnedMesh)mesh=o});const g=mesh.geometry,r=layChart({position:Float32Array.from({length:3*g.attributes.position.count},(_,i)=>g.attributes.position.getComponent(Math.floor(i/3),i%3)),index:g.index.array},describeHand(mesh,{side:'right'}),{seed:1})
     assert.ok(r.chart.every(Number.isFinite)&&r.field.every(Number.isFinite))
+    // No fine skin on the end of any digit; all of it behind the nail and on the hand.
+    const hand=describeHand(mesh,{side:'right'}),P=g.attributes.position,q=new Vector3(),u=new Vector3(),nor=g.attributes.normal
+    hand.landmarks.fingers.forEach((f,d)=>{
+      const [b,c]=f.slice(-2).map(p=>new Vector3(...p)),run=c.clone().sub(b).normalize(),near=[];for(let i=0;i<P.count;i++){q.fromBufferAttribute(P,i).sub(c);const l=q.dot(run),off=q.addScaledVector(run,-l).length();if(off<.011&&l>-.03)near.push([i,l*1000])}
+      const end=Math.max(...near.map(o=>o[1]));let ends=0,behind=0
+      for(const [i,l] of near){const lean=u.fromBufferAttribute(nor,i).normalize().dot(run),z=r.field[4*i+2];if(end-l<2||(lean>.6&&end-l<6)){assert.ok(z>1.8,`${name} digit ${d}, ${(end-l).toFixed(1)} mm from its end: ${z}`);ends++}else if(end-l>16){assert.ok(z<=1.001,`${name} digit ${d}, ${(end-l).toFixed(1)} mm behind its end: ${z}`);behind++}}
+      assert.ok(ends>5&&behind>5,`${ends} ${behind}`)
+    })
     // Share of its intended area: no part folded over, crushed or blown up.
     for(const [low,p10,mid,p90,high] of r.area){assert.ok(low>.1&&p10>.6&&mid>.85&&mid<1.15&&p90<1.35&&high<1.6,JSON.stringify(r.area))}
   })
