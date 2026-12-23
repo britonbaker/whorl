@@ -169,7 +169,7 @@ order, if both follow these rules.
   with `ridge`, `vRidge`, `whorl` or `WHORL_`, plus `vSkinRest`. Pick another prefix.
 - **Textures.** Whorl uses three texture units (`ridgeAtlas`,
   `ridgeCells`, `ridgePalm`). Going through the palm slot costs a layer none.
-- **Attributes.** Whorl adds two `vec4` attributes (`ridgeChart`,
+- **Attributes.** Whorl adds three attributes (`ridgeChart`, `ridgeLink`,
   `ridgeCoverage`). WebGL allows 16 in total, and a skinned mesh with
   morph targets is already close. Pack extra per-vertex data into a
   texture read by `gl_VertexID` if you need more than one.

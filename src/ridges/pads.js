@@ -24,7 +24,9 @@ export function chartAt(a,i,p,x,z,s,w){
  const theta=Math.atan2(side,front),rad=Math.sqrt(side*side+front*front)
  const beta=Math.atan2(Math.max(0,t-p.end),rad)
  const v=(p.start+Math.min(t,p.end)+beta*p.cap)/p.total
- a[i]=unit(theta/span+.5);a[i+1]=unit(v)
+ // Not held inside the tile: skin just past the print's edge needs true
+ // coordinates too, or a triangle across the edge smears the ridges.
+ a[i]=theta/span+.5;a[i+1]=v
  a[i+2]=w*ramp(.012,.18,v)*(1-ramp(1.79+.3*ramp(.8,1.4,beta),2.26,Math.abs(theta)))
 }
 
@@ -178,7 +180,7 @@ export function findEndings(W,H,{phi,U,V},fx,fy,seed=1){
    }
    gx+=u;gy+=v;m++
   }
-  return m>6?[gx/m,gy/m]:null
+  return m>3?[gx/m,gy/m]:null
  }
  // Pair each ending with its nearest if they are close: they share a field.
  const units=[],taken=new Set()
@@ -192,15 +194,14 @@ export function findEndings(W,H,{phi,U,V},fx,fy,seed=1){
   const pair=j>=0&&!taken.has(j)&&d<2*rout&&near(raw[j])[0]===i
   const group=pair?[c,raw[j]]:[c]
   taken.add(i);if(pair)taken.add(j)
-  if(!pair&&d<rout)return
-  units.push({group,rin,rout,pitch})
+  // Close neighbours bend the ridges between them. The nearer the next
+  // ending, the smaller the patch that is redrawn.
+  units.push({group,near:pair?Infinity:d,rin,rout})
  })
  const out=[]
- for(const unit of units){
-  const {group,rin,rout}=unit
+ const fitted=(group,rin,rout,agree)=>{
   const g=smooth(group,rin,rout+1)
-  if(!g)continue
-  const gl=Math.hypot(...g),gn=[g[0]/gl,g[1]/gl],pitch=TAU/gl
+  if(!g)return null
   // The constant, from the field round the outside.
   const ref=Math.floor(group[0].y)*W+Math.floor(group[0].x)
   let re=0,im=0,m=0
@@ -213,16 +214,35 @@ export function findEndings(W,H,{phi,U,V},fx,fy,seed=1){
     for(const q of group)a-=q.s*theta(x,y,q)
     re+=Math.cos(a);im+=Math.sin(a);m++
    }
-  if(m<6||Math.hypot(re,im)<.5*m)continue
-  const B=Math.atan2(im,re)
+  return m<4||Math.hypot(re,im)<agree*m?null:{group,g,B:Math.atan2(im,re),rin,rout}
+ }
+ // The largest patch the ridges round an ending agree on. A pair that does
+ // not agree is tried again as two. Where endings crowd, redrawing one bends
+ // the ridges between them: there the ridges keep their paths (a patch of no
+ // size), and only taper, if what runs out is plainly a ridge or a furrow.
+ const patch=(group,rin,rout,near)=>{
+  if(rout<=near){const unit=fitted(group,rin,rout,.6);if(unit)return [unit]}
+  if(.7*rout<=near){const unit=fitted(group,.7*rin,.7*rout,.85);if(unit)return [unit]}
+  if(group.length>1)return group.flatMap(q=>patch([q],rin,rout,near))
+  const [q]=group,g=smooth(group,1,3)
+  if(!g)return []
+  const l2=g[0]**2+g[1]**2,rise=[.6,1,1.4].reduce((sum,a)=>{
+   const u=q.x+a*TAU*q.s*g[1]/l2,v=q.y-a*TAU*q.s*g[0]/l2,x=Math.floor(u),y=Math.floor(v)
+   if(x<0||y<0||x>=W-1||y>=H-1)return sum
+   const k=y*W+x;return sum+Math.cos(phi[k]+(u-x)*U[k]+(v-y)*V[k])/3
+  },0)
+  return Math.abs(rise)<.3?[]:[{group,g,B:0,rin:-2,rout:-1,end:rise>0}]
+ }
+ for(const {group,g,B,rin,rout,end:runs} of units.flatMap(u=>patch(u.group,u.rin,u.rout,u.near))){
+  const gl=Math.hypot(...g),gn=[g[0]/gl,g[1]/gl],pitch=TAU/gl
   const cores=group.map(q=>{
    let h=Math.imul(Math.round(q.x*16)+73856093*seed,19349663)^Math.imul(Math.round(q.y*16),83492791)
    h=Math.imul(h^h>>>13,1274126177)
-   const end=((h^h>>>16)>>>0)/4294967296<ENDS
+   const end=runs??((h^h>>>16)>>>0)/4294967296<ENDS
    const e=[q.s*gn[1],-q.s*gn[0]]
    return {x:q.x,y:q.y,s:q.s,end,e,te:Math.atan2(e[1],e[0])}
   })
-  for(let it=0;it<3;it++)for(const q of cores){
+  if(rout>0)for(let it=0;it<3;it++)for(const q of cores){
    let rest=0
    for(const o of cores)if(o!==q)rest+=o.s*theta(q.x,q.y,o)
    const q0=group[cores.indexOf(q)]
@@ -235,12 +255,16 @@ export function findEndings(W,H,{phi,U,V},fx,fy,seed=1){
  // more than one reaches, they are blended, so no seam shows between them.
  const at=new Int32Array(4*W*H).fill(-1),best=new Float32Array(4*W*H).fill(Infinity)
  out.forEach((unit,n)=>{
-  const r=unit.rout+1.5,d=new Map()
+  const r=Math.max(unit.rout,2.1*unit.pitch)+.75,d=new Map()
   for(const q of unit.cores)
    for(let y=Math.max(0,Math.floor(q.y-r));y<=Math.min(H-2,q.y+r);y++)
     for(let x=Math.max(0,Math.floor(q.x-r));x<=Math.min(W-2,q.x+r);x++){
      const k=y*W+x,e=Math.hypot(x+.5-q.x,y+.5-q.y)
-     if(e<=r&&e<(d.get(k)??Infinity))d.set(k,e)
+     if(e>r)continue
+     // Past the patch, only the strip the taper lies on.
+     const dx=x+.5-q.x,dy=y+.5-q.y,m=.71/unit.pitch,a=(dx*q.e[0]+dy*q.e[1])/unit.pitch,b=(dx*q.e[1]-dy*q.e[0])/unit.pitch
+     if(e>unit.rout+.75&&(a<-1.3-m||a>2.1+m||Math.abs(b)>.95+m))continue
+     if(e<(d.get(k)??Infinity))d.set(k,e)
     }
   for(const [k,e] of d){
    let i=4*k+3
@@ -255,21 +279,28 @@ export function findEndings(W,H,{phi,U,V},fx,fy,seed=1){
 // how much of the ridge stands (amp) and how much of this field to use (w).
 export function endingAt(unit,u,t){
  const {B,g,pitch,rin,rout,cores}=unit,eps=.15*pitch
- let phase=B+g[0]*u+g[1]*t,gx=g[0],gy=g[1],amp=1,d=Infinity
+ let phase=B+g[0]*u+g[1]*t,gx=g[0],gy=g[1],amp=1,dip=1,lift=0,d=Infinity
  for(const q of cores){
   const dx=u-q.x,dy=t-q.y,r2=dx*dx+dy*dy
   phase+=q.s*Math.atan2(dy,dx)
   gx-=q.s*dy/(r2+eps*eps);gy+=q.s*dx/(r2+eps*eps)
   d=Math.min(d,Math.sqrt(r2))
+  // Along the ridge from its end, and across it, in ridge spacings.
+  const a=(dx*q.e[0]+dy*q.e[1])/pitch,b=(dx*q.e[1]-dy*q.e[0])/pitch
   if(q.end){
-   const a=dx*q.e[0]+dy*q.e[1],b=(dx*q.e[1]-dy*q.e[0])/(.3*pitch)
-   amp*=1-(1-ramp(0,.9*pitch,a))*ramp(-.5*pitch,-.1*pitch,a)*Math.exp(-b*b)
-  }
+   amp*=1-(1-ramp(-.4,2.1,a))*ramp(-.6,-.1,a)*Math.exp(-((b/.38)**2))
+   lift+=.25*Math.exp(-((b/.42)**2)-(((a-.1)/.8)**2))
+  }else dip*=1-.5*(1-ramp(-.2,.9,a))*ramp(-.6,-.1,a)*Math.exp(-((b/.38)**2))
  }
- return {phase,gx,gy,amp,w:1-ramp(rin,rout,d)}
+ return {phase,gx,gy,amp,dip,lift,w:1-ramp(rin,rout,d)}
 }
-// A ridge that tapers loses height and width together.
-export const taper=(h,amp)=>amp*Math.pow(Math.max(0,h),1+1.5*(1-amp))
+// The height near an ending, 0 to 1, from the plain ridge's height there. A
+// ridge that runs out loses height and width together, over two
+// ridge spacings, and the furrows that meet round its tip close to an
+// ordinary depth instead of a pit. Where a ridge forks, it is the furrow
+// between the branches that starts shallow and thin.
+const thinned=(h,amp)=>amp*Math.pow(Math.max(0,h),1+1.5*(1-amp))
+export const settle=(h,{amp,dip,lift})=>{const e=thinned(h,amp);return 1-thinned(1-e-lift*(1-e),dip)}
 
 // Blend weight toward the neighbour, from 0 at the cell centre to one half
 // at the shared edge, with zero slope at both ends.
@@ -298,13 +329,16 @@ function raster(out,W,H,K,cells,shade,ends){
     }
     if(ends&&ends.at[4*k]>=0){
      let sum=0,weight=0
+     const fields=[],sunk=(v,f)=>LO+settle((v-LO)/(HI-LO),f)*(HI-LO)
      for(const n of ends.at.subarray(4*k,4*k+4)){
       if(n<0)continue
       const f=endingAt(ends.units[n],u,t)
-      if(f.w<=0)continue
-      sum+=f.w*(LO+taper((shade(f.phase,u,t)-LO)/(HI-LO),f.amp)*(HI-LO)-value);weight+=f.w
+      fields.push(f)
+      if(f.w>0){sum+=f.w*(sunk(shade(f.phase,u,t),f)-value);weight+=f.w}
      }
      if(weight>0)value+=sum/Math.max(1,weight)
+     // The taper runs on past the patch, over the ridges as they were.
+     for(const f of fields)value+=(1-f.w)*(sunk(value,f)-value)
     }
     out[o+i]=Math.round(value)
    }

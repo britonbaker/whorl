@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {prepare,packPalm,palmTile,readLayer} from '../../src/ridges/pack.js'
-import {palmField,PALM_CELLS,PALM_BOX,findEndings,endingAt} from '../../src/ridges/pads.js'
+import {palmField,PALM_CELLS,PALM_BOX,findEndings,endingAt,settle} from '../../src/ridges/pads.js'
 import {fitHand,fromTips} from '../../src/ridges/index.js'
 import {landmarks,sheet,hash,groove} from './fixture.mjs'
 
@@ -27,7 +27,7 @@ test('maps are deterministic and differ between hands',()=>{
   assert.deepEqual(right.info.map(i=>i.family),['loop','loop','whorl','arch','loop'])
   assert.deepEqual(right.info.map(i=>i.signature),SNAPSHOT)
 })
-const SNAPSHOT=['ea72bdd0','5874acbe','9eed571c','f3cd4c24','a740bc5']
+const SNAPSHOT=['f8d52184','e886c5cb','5fcdd7a8','b51ec5f2','cbac2c92']
 
 test('every digit carries ridge slopes at the expected pitch',()=>{
   const tile=right.width/3,th=tile*8/7
@@ -106,6 +106,7 @@ function ended(palm,x,y){
   let r=crest(palm,x,y)
   const c=Math.min(palm.height-2,Math.floor(y))*palm.width+Math.min(palm.width-2,Math.floor(x)),E=palm.ends
   let sum=0,weight=0
+  const fields=[]
   for(const n of palm.endAt.subarray(4*c,4*c+4)){
     if(n<.5)continue
     const o=16*(n-1),cores=[]
@@ -113,11 +114,12 @@ function ended(palm,x,y){
     const g=[E[o+1],E[o+2]],gl=Math.hypot(...g)
     for(const q of cores)q.e=[q.s*g[1]/gl,-q.s*g[0]/gl]
     const f=endingAt({B:E[o],g,pitch:E[o+3],rin:E[o+4],rout:E[o+5],cores},x,y)
-    if(f.w<=0)continue
-    const c0=.5+.5*Math.cos(f.phase)
-    sum+=f.w*(f.amp*Math.pow(c0,1+1.5*(1-f.amp))-r);weight+=f.w
+    fields.push(f)
+    if(f.w>0){sum+=f.w*(settle(.5+.5*Math.cos(f.phase),f)-r);weight+=f.w}
   }
-  return weight>0?r+sum/Math.max(1,weight):r
+  r+=sum/Math.max(1,weight)
+  for(const f of fields)r+=(1-f.w)*(settle(r,f)-r)
+  return r
 }
 test('palm ridges are continuous across every grid cell edge, including at ridge endings',()=>{
   const {palm}=right,e=1e-4
@@ -165,15 +167,19 @@ test('a ridge that runs out ends as a tapering ridge between two that run on',()
   }
   assert(ending,'some seeds give an ending')
   const [q]=ending.cores,p=ending.pitch,f=(a,b=0)=>endingAt(ending,q.x+a*q.e[0]+b*q.e[1],q.y+a*q.e[1]-b*q.e[0])
-  // Along the ridge that ends: a crest, low at the tip and full a ridge on.
+  // Along the ridge that ends: a crest, all but gone at the tip, rising
+  // slowly and whole only two ridges on.
   assert(Math.cos(f(.6*p).phase)>.8&&Math.cos(f(2*p).phase)>.8)
-  assert(f(0).amp<.1&&f(.5*p).amp<.8&&f(1.2*p).amp>.98)
+  const height=a=>settle(.5+.5*Math.cos(f(a*p).phase),f(a*p))
+  assert(f(0).amp<.1&&height(.5)<.45&&height(1)>.4&&height(1)<.85&&f(2.2*p).amp>.98)
+  // The furrows that meet round the tip close up instead of leaving a pit.
+  assert(f(0).lift>.2&&f(2.2*p).lift<.01)
   // Behind the tip the two furrows either side have become one.
   assert(Math.cos(f(-.8*p).phase)<-.5)
   // Beside it, half a ridge away on each side, the furrows; a ridge on,
   // its neighbours, at full height.
   assert(Math.cos(f(1.5*p,.5*p).phase)<-.5&&Math.cos(f(1.5*p,-.5*p).phase)<-.5)
-  assert(f(1.5*p,p).amp>.99&&Math.cos(f(1.5*p,p).phase)>.5)
+  assert(f(1.5*p,p).amp>.98&&Math.cos(f(1.5*p,p).phase)>.5)
   // Far out the field is the one it replaced.
   assert.equal(f(ending.rout+.1).w,0)
 })

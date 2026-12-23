@@ -251,9 +251,9 @@ whorl.dispose()       // put the material and geometry back
   texture and one 197 by 225 float texture for the palm and lower fingers.
 - **Per frame.** No CPU work, no extra mesh, no extra pass. The cost is in
   the hand's fragment shader. On an RTX 3080 Ti at 1080p, ridges add
-  0.07 ms with the whole hand in view and 0.18 ms with skin filling the
+  about 0.13 ms with the whole hand in view and 0.29 ms with skin filling the
   screen. Phones have not been measured.
-- **Attributes.** Two extra `vec4` vertex attributes.
+- **Attributes.** Three extra vertex attributes: two `vec4` and a `vec3`.
 
 It is surface shading. It does not change the silhouette.
 

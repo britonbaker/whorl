@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Bone,Mesh,MeshStandardMaterial,Skeleton,Vector3} from 'three'
+import {Bone,Mesh,MeshStandardMaterial,ShaderLib,Skeleton,Vector3} from 'three'
 import {addRidges,palmCoords,palmPoint,fromTips} from '../../src/ridges/index.js'
 import {prepare} from '../../src/ridges/pack.js'
 import {landmarks,sheet,groove} from './fixture.mjs'
@@ -160,11 +160,11 @@ test('a palm layer can be given at bind time or swapped later',async t=>{
   for(const line of shader.fragmentShader.split('\n'))
     if(/diffuseColor|roughnessFactor/.test(line))assert(!/valley/.test(line),line)
   assert.match(text,/float folded=clamp\(1\.3\*valley\+smoothstep\(0\.,\.2,valley\)\*uneven,0\.,1\.\);/)
-  // A triangle with corners on two charts has no coordinates of its own:
+  // A triangle whose corners lie on two digits has no coordinates of its own:
   // nothing is drawn there, at any zoom. And a digit's ridges fade by their
   // size on screen in millimetres, so a toe's dense tile does not fade early.
-  assert.match(text,/float whole=smoothstep\(\.9,\.995,abs\(vRidge\.w\)\/max\(vRidge\.z,\.0001\)\);/)
-  assert.match(text,/float onD=palm\?0\.:vRidge\.w\*whole/)
+  assert.match(text,/whole=vRidgeSlot\.x<\.5\?0\.:1\.-smoothstep\(\.002,\.03,abs\(vRidgeSlot\.y-vRidgeSlot\.x\*vRidgeSlot\.x\)\);/)
+  assert.match(text,/float onD=vRidgeDigit\*whole/)
   assert.match(text,/max\(8\.25\*max\(length\(dx\),length\(dy\)\)\/\(ridgeMM\*vRidgeScale\),\.25\*max\(length\(sxD\),length\(syD\)\)\/ridgeScale\)/)
   const atlas=shader.uniforms.ridgeAtlas.value,bound=atlas.image.data.slice(),version=atlas.version
   fit.setPalmLayer(null)
@@ -303,4 +303,28 @@ test('a finger hands over from its pad chart to the palm chart with both drawn',
   assert(both>0)
   fit.dispose()
   assert(!mesh.geometry.hasAttribute('ridgeLink'))
+})
+
+test('skin past the edge of a print has a place on its chart, so no triangle across the edge smears the ridges',async t=>{
+  inlineWorker(t)
+  const mesh=new Mesh(sheet(),new MeshStandardMaterial()),g=mesh.geometry
+  const fit=await addRidges(mesh,{unitsPerMM:1,landmarks})
+  const chart=g.attributes.ridgeChart,at=i=>g.index?g.index.getX(i):i
+  let edges=0,bare=0
+  for(let i=0;i<(g.index?.count??chart.count);i+=3){
+    const c=[at(i),at(i+1),at(i+2)],on=c.filter(k=>chart.getW(k)>0)
+    if(!on.length||on.length===3)continue
+    edges++
+    if(c.some(k=>chart.getZ(k)<1))bare++
+  }
+  assert(edges>20,`${edges} triangles cross an edge`)
+  assert.equal(bare,0)
+  // The palm's place is a plain sum of where the skin lies.
+  const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader}
+  mesh.material.onBeforeCompile(shader)
+  const {ridgePalmX:X,ridgePalmY:Y}=shader.uniforms,p=new Vector3().fromBufferAttribute(g.attributes.position,40),[x,y]=palmCoords(fit.hand,p)
+  const sum=({value:v})=>v.x*p.x+v.y*p.y+v.z*p.z+v.w
+  assert(Math.abs(sum(X)-(2+.5+.01*x)/3)<1e-6)
+  assert(Math.abs(sum(Y)-(1+(.1+.01*y)*.875)/2)<1e-6)
+  fit.dispose()
 })

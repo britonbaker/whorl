@@ -8,17 +8,11 @@ import {PARTS,partFor} from './parts.js'
 import {span} from './pads.js'
 export {fitHand,palmCoords,palmPoint,fromTips,detectHand,rigLandmarks,footLandmarks,readLayer,printId,parsePrint,SPACINGS,PARTS,partFor}
 
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
-// One attribute for every chart. Weight UVs before interpolation so a
-// triangle bordering an uncharted vertex fades in place.
-function encode(attr,i,id,u,v,mask,rows){
-  if(!mask)return attr.setXYZW(i,0,0,0,0)
-  const palm=id===5
-  // The palm chart runs on past its tile, up the fingers. The shader
-  // reads the tile only inside it.
-  const x=(id%3+(palm?u:clamp(u,.008,.992)))/3
-  const y=(Math.floor(id/3)+(palm?v*560/640:clamp(v,.008,.992)))/rows
-  attr.setXYZW(i,x*mask,y*mask,mask,(palm?-1:1)*mask)
+// Where a point lies on its digit's chart, in atlas coordinates. Skin just
+// past the print's edge has a place too, though no print: coordinates that
+// stop at the edge smear the ridges across every triangle that crosses it.
+function place(attr,i,id,u,v,rows){
+  attr.setXYZ(i,(id%3+u)/3,(Math.floor(id/3)+Math.min(v,.992))/rows,id+1)
 }
 
 function map(bytes,w,h){
@@ -58,19 +52,21 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
   // Two charts can lie on one point: a digit's pad, and the palm, which
   // runs on up the fingers. Halfway along a finger one hands over to the
   // other, and there both are drawn.
-  // vRidgeLink carries the palm's from every corner that has it, so one
-  // triangle that leaves a digit's chart still reads the palm's whole.
-  vec3 onPalm=vRidgeLink;
-  vec2 uvD=vRidge.xy/max(vRidge.z,.0001);
+  // vRidge.xy is the place on the digit's chart and vRidgeLink.z how much
+  // of the palm's print there is. The palm's place is worked out here.
+  vec2 uvD=vRidge.xy,many=vec2(3.,size.y/size.x*3.*7./8.),uvP=whorlPalmAt();
+  // Which digit's chart. Where a triangle's corners do not all agree there
+  // is no place between them, and nothing of it is drawn.
+  float slot=floor(vRidgeSlot.x+.5)-1.,whole=vRidgeSlot.x<.5?0.:1.-smoothstep(.002,.03,abs(vRidgeSlot.y-vRidgeSlot.x*vRidgeSlot.x));
+  vec2 origin=vec2(mod(slot,3.),floor(slot/3.+.01));
   {
     // Over the end of a finger, where the chart's columns meet: go by the
     // flat coordinates centred there, which every triangle can cross.
-    vec2 many=vec2(3.,size.y/size.x*3.*7./8.),in_=uvD*many,at=floor(in_),flat_=vRidgeLink.xy/max(vRidge.z,.0001);
-    float near=palm||vRidgeLink.z>0.||dot(flat_,flat_)<1.e-12?0.:smoothstep(.7,.8,in_.y-at.y);
-    if(near>0.)uvD=mix(uvD,(at+clamp(vec2(atan(flat_.x,flat_.y)/RIDGE_SPAN+.5,1.-length(flat_)),.002,.998))/many,near);
+    float near=vRidgeLink.z>0.||dot(vRidgeLink.xy,vRidgeLink.xy)<1.e-12?0.:smoothstep(.7,.8,uvD.y*many.y-origin.y);
+    if(near>0.)uvD=mix(uvD,(origin+clamp(vec2(atan(vRidgeLink.x,vRidgeLink.y)/RIDGE_SPAN+.5,1.-length(vRidgeLink.xy)),.002,.998))/many,near);
   }
-  vec2 uvP=onPalm.xy/max(onPalm.z,.0001);
   vec2 sxD=dFdx(uvD)*size,syD=dFdy(uvD)*size,sxP=dFdx(uvP)*size,syP=dFdy(uvP)*size;
+  uvD=clamp(uvD,(origin+.008)/many,(origin+.992)/many);
   vec2 uv=palm?uvP:uvD,sx=palm?sxP:sxD,sy=palm?syP:syD;
   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
   // How much surface one pixel covers. A digit's ridges fade by size on
@@ -81,10 +77,6 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
   float texelsP=max(length(sxP),length(syP))/ridgeScale;
   float footD=max(8.25*max(length(dx),length(dy))/(ridgeMM*vRidgeScale),.25*max(length(sxD),length(syD))/ridgeScale);
   float footprint=palm?texelsP:footD;
-  // A triangle with corners on both the pad chart and a digit chart has
-  // no chart of its own: its coordinates run from one tile to the other.
-  // There the signed weight cancels where the plain weight does not.
-  float whole=smoothstep(.9,.995,abs(vRidge.w)/max(vRidge.z,.0001));
   float area=smoothstep(0.,.8,vRidgeCoverage);
   roughnessFactor=mix(roughnessFactor,max(.52,roughnessFactor),area*ridgeFinish);
   // Stable material-space variation at three scales. Avoid screen noise.
@@ -94,7 +86,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
   float vessels=texture2D(ridgeCells,(plane.yx+restMM.xz*.38)/740.).a-.5;
   float specks=texture2D(ridgeCells,(plane+restMM.yz*.32)/117.).a-.5;
   float warmth=.52*mottling+.29*vessels+.15*specks;
-  float onD=palm?0.:vRidge.w*whole,onP=vRidgeLink.z*(1.-smoothstep(.005,.1,vRidgeAlone/max(vRidgeLink.z+vRidgeAlone,.0001)));
+  float onD=vRidgeDigit*whole,onP=vRidgeLink.z;
   // Pads are pinker than the hollow of the palm. Fingers are pads all along.
   float cushion=mix(smoothstep(.14,.9,abs(uvP.x*3.-2.5)*2.),.58,smoothstep(ridgeDigits.x,ridgeDigits.y,(uvP.y*size.y/size.x*3.-8./7.)*100.-10.));
   float flush=min(1.,1.5*max(0.,onD+onP))*(onD*.58+onP*cushion)/max(.001,onD+onP);
@@ -151,7 +143,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       climb+=vec2(dot(slope,sxD),dot(slope,syD));
     }
     if(onP>0.){
-      float worn=whorlWorn(folded,cover,uneven),share=1.-ours;
+      float share=1.-ours;
       // Palm ridges come from a coarse phase grid, so they stay sharp at
       // any zoom. The atlas tile holds only another layer's relief.
       vec2 cells=vec2(textureSize(ridgePalm,0))-1.;
@@ -165,12 +157,24 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       // Near a ridge ending, its own exact field (see findEndings).
       vec4 ends=texelFetch(ridgeEndAt,c,0);
       if(ends.x>.5){
-        vec4 e=ridgeEnding(p,int(ends.x)-1,r);
-        if(ends.y>.5)e+=ridgeEnding(p,int(ends.y)-1,r);
-        if(ends.z>.5)e+=ridgeEnding(p,int(ends.z)-1,r);
-        if(ends.w>.5)e+=ridgeEnding(p,int(ends.w)-1,r);
-        if(e.a>0.)r+=e.rgb/max(1.,e.a);
+        RidgeEnd e[4];
+        vec4 sum=vec4(0.);
+        int many_=0;
+        for(int i=0;i<4;i++){
+          if(ends[i]<.5)break;
+          vec3 h;
+          e[i]=ridgeEnding(p,int(ends[i])-1,h);
+          if(e[i].w>0.)sum+=e[i].w*vec4(ridgeSettle(h,e[i])-r,1.);
+          many_++;
+        }
+        r+=sum.xyz/max(1.,sum.w);
+        for(int i=0;i<many_;i++)if(e[i].w<1.&&min(e[i].amp.x,e[i].dip.x)-e[i].lift.x<.995)r=mix(r,ridgeSettle(r,e[i]),1.-e[i].w);
       }
+      // The palm's chart is flat. On skin that leans away from it, along
+      // the way the ridges repeat, they would come out too wide: a real
+      // hand has no such ridges, so they wear away there instead.
+      float lean_=dot(normalize(q.yz+1.e-9),vRidgeLink.xy);
+      float worn=whorlWorn(folded,cover*(1.-smoothstep(.45,.75,lean_*lean_)),uneven);
       // Fade before the ridges alias, and flatten them inside folds.
       vec2 turn=q.yz*k;
       float cycles=length(vec2(dot(turn,sxP),dot(turn,syP)))/6.2831853;
@@ -240,6 +244,8 @@ uniform sampler2D ridgeAtlas,ridgeCells;
 uniform highp sampler2D ridgePalm;
 uniform float ridgeMM,ridgeScale,ridgeFinish,ridgeSmooth;
 uniform vec3 ridgePalmBox;
+uniform vec4 ridgePalmX,ridgePalmY;
+vec2 whorlPalmAt(){vec4 p=vec4(vSkinRest,1.);return vec2(dot(ridgePalmX,p),dot(ridgePalmY,p));}
 uniform vec4 ridgeRest;
 uniform float ridgeEase,ridgeGrowth;
 uniform vec3 ridgeTaper;
@@ -287,12 +293,28 @@ vec3 ridgePalmBlend(ivec2 c,vec2 f,ivec2 last){
   r.yz+=6.*s*(1.-s)*vec2(e)*vec2(mix(b.x-a.x,g.x-d.x,w.y),mix(d.x-a.x,g.x-b.x,w.x));
   return r;
 }
-// One ridge ending's exact field at palm cell point p, as the change it
-// makes to r (crest, gradient) and its weight. Same as endingAt in pads.js.
-vec4 ridgeEnding(vec2 p,int n,vec3 r){
+// A height and its gradient, made lower and narrower by amp. See settle in
+// pads.js.
+vec3 ridgeThinned(vec3 h,float amp,vec2 dAmp){
+  float x=max(h.x,1e-4),k=1.+1.5*(1.-amp),p=pow(x,k);
+  return vec3(amp*p,amp*k*p/x*h.yz+dAmp*p*(1.-1.5*amp*log(x)));
+}
+// How far a ridge (amp) and the furrow of a fork (dip) stand near an ending,
+// and how far the furrows round its tip close (lift), each with its
+// gradient; and how much of the ending's own field to use.
+struct RidgeEnd{vec3 amp,dip,lift;float w;};
+vec3 ridgeSettle(vec3 h,RidgeEnd e){
+  h=ridgeThinned(h,e.amp.x,e.amp.yz);
+  h=vec3(1.-h.x-e.lift.x*(1.-h.x),-h.yz*(1.-e.lift.x)-e.lift.yz*(1.-h.x));
+  h=ridgeThinned(h,e.dip.x,e.dip.yz);
+  return vec3(1.-h.x,-h.yz);
+}
+// One ridge ending at palm cell point p, and in h the crest and gradient of
+// its exact field. Same as endingAt in pads.js.
+RidgeEnd ridgeEnding(vec2 p,int n,out vec3 h){
   vec4 t0=texelFetch(ridgeEnds,ivec2(0,n),0),t1=texelFetch(ridgeEnds,ivec2(1,n),0);
-  float pitch=t0.w,eps=.15*pitch,phase=t0.x+dot(t0.yz,p),amp=1.,d=1e9;
-  vec2 grad=t0.yz,gn=normalize(t0.yz);
+  float pitch=t0.w,eps=.15*pitch,phase=t0.x+dot(t0.yz,p),amp=1.,dip=1.,lift=0.,d=1e9;
+  vec2 grad=t0.yz,gn=normalize(t0.yz),dAmp=vec2(0.),dDip=vec2(0.),dLift=vec2(0.);
   for(int i=0;i<2;i++){
     if(float(i)>=t1.z)break;
     vec4 q=texelFetch(ridgeEnds,ivec2(2+i,n),0);
@@ -301,18 +323,23 @@ vec4 ridgeEnding(vec2 p,int n,vec3 r){
     phase+=q.z*atan(v.y,v.x);
     grad+=q.z*vec2(-v.y,v.x)/(r2+eps*eps);
     d=min(d,sqrt(r2));
-    if(q.w>.5){
-      vec2 e=q.z*vec2(gn.y,-gn.x);
-      float a=dot(v,e),b=(v.x*e.y-v.y*e.x)/(.3*pitch);
-      amp*=1.-(1.-smoothstep(0.,.9*pitch,a))*smoothstep(-.5*pitch,-.1*pitch,a)*exp(-b*b);
-    }
+    // Along the ridge from its end, and across it, in ridge spacings.
+    vec2 e=q.z*vec2(gn.y,-gn.x)/pitch,o=vec2(e.y,-e.x);
+    float a=dot(v,e),b=dot(v,o),side=exp(-b*b/(.38*.38)),open=smoothstep(-.6,-.1,a);
+    bool stops=q.w>.5;
+    vec2 run=stops?vec2(-.4,2.1):vec2(-.2,.9);
+    float x=clamp((a-run.x)/(run.y-run.x),0.,1.),y=clamp((a+.6)/.5,0.,1.),most=stops?1.:.5;
+    float shut=1.-x*x*(3.-2.*x),cut=most*shut*open*side;
+    vec2 dCut=most*side*((shut*12.*y*(1.-y)-open*6.*x*(1.-x)/(run.y-run.x))*e-shut*open*2.*b/(.38*.38)*o);
+    if(stops){
+      dAmp=dAmp*(1.-cut)-amp*dCut;amp*=1.-cut;
+      float l=.25*exp(-b*b/(.42*.42)-(a-.1)*(a-.1)/.64);
+      lift+=l;dLift-=l*2.*(b/(.42*.42)*o+(a-.1)/.64*e);
+    }else{dDip=dDip*(1.-cut)-dip*dCut;dip*=1.-cut;}
   }
-  float w=1.-smoothstep(t1.x,t1.y,d);
-  if(w<=0.)return vec4(0.);
   float c0=.5+.5*cos(phase),steep=1.+.37*(6.*c0*(1.-c0)-1.);
-  float crest=c0+.37*(c0*c0*(3.-2.*c0)-c0),k=1.+1.5*(1.-amp);
-  vec2 slope=-.5*steep*sin(phase)*grad*amp*k*pow(max(crest,1e-4),k-1.);
-  return vec4(w*(vec3(amp*pow(max(crest,0.),k),slope)-r),w);
+  h=vec3(c0+.37*(c0*c0*(3.-2.*c0)-c0),-.5*steep*sin(phase)*grad);
+  return RidgeEnd(vec3(amp,dAmp),vec3(dip,dDip),vec3(lift,dLift),1.-smoothstep(t1.x,t1.y,d));
 }
 // For other layers on this material (docs/layers.md). How folded the skin
 // is at this fragment, 0 to 1. A layer raises it in main, ahead of the
@@ -330,10 +357,10 @@ float whorlFold=0.,whorlCrest=.5;
 // with distance. Takes derivatives, so call it outside any branch.
 #define WHORL_PALM_SHARE 1
 float whorlPalmShare(){
-  vec2 uv=vRidge.xy/max(vRidge.z,.0001),size=vec2(textureSize(ridgeAtlas,0));
+  vec2 uv=whorlPalmAt(),size=vec2(textureSize(ridgeAtlas,0));
   float foot=max(length(dFdx(uv)*size),length(dFdy(uv)*size))/ridgeScale,tile=size.x/3.;
   vec2 chart=(uv*size-vec2(2.*tile,tile*8./7.))/tile;
-  return vRidge.w<0.&&chart==clamp(chart,0.,1.)?-vRidge.w*smoothstep(.9,.995,-vRidge.w/max(vRidge.z,.0001))*(1.-smoothstep(3.,10.,foot)):0.;
+  return vRidge.w<0.&&chart==clamp(chart,0.,1.)?-vRidge.w*(1.-smoothstep(3.,10.,foot)):0.;
 }
 `
 
@@ -395,7 +422,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   // Hand or foot: read it from the landmarks unless the caller says.
   part??=partFor(marks)
   const easy=PARTS[part]?.rest,sink=PARTS[part]?.taper,growth={value:1}
-  const {samples,links,tips,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
+  const {samples,links,tips,rims,slopes,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
   // A named spacing becomes a number here, so the print ID records it.
   ridgeSpacing=spacingFor(ridgeSpacing,Math.sqrt(profile.width*profile.palm))
   Object.assign(profile,{patterns,ridgeSpacing,printSeed})
@@ -421,11 +448,19 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   const coverage=new BufferAttribute(new Float32Array(chart.count*4),4)
   const rest=g.attributes.position,rows=digits.length>5?3:2
   for(const [i,,,,weight] of skin)coverage.setXYZW(i,rest.getX(i),rest.getY(i),rest.getZ(i),weight)
-  for(const [i,id,u,v,w] of samples)encode(chart,i,id,u,v,w,rows)
-  // The palm chart where it runs under a finger's own.
+  for(const [i,id,u,v] of rims)place(chart,i,id,u,v,rows)
+  // How much print, below zero for the palm's.
+  for(const [i,id,,,w] of samples)chart.setW(i,id===5?-w:w)
+  // Z: how much of the palm's print runs under a finger's own. X and Y: how
+  // the skin leans away from the palm, or near a fingertip's end the flat
+  // coordinates centred there, where no palm print reaches.
   const link=new BufferAttribute(new Float32Array(chart.count*3),3)
-  for(const [i,u,v,w] of links)link.setXYZ(i,(2+u)/3*w,(1+v*560/640)/rows*w,w)
+  for(const [i,x,y] of slopes)link.setXYZ(i,x,y,0)
   for(const [i,x,y] of tips)link.setXYZ(i,x,y,0)
+  for(const [i,,,w] of links)link.setZ(i,w)
+  // The palm chart is flat, so any point's place on it is a plain sum.
+  const flat=(axis,scale,by,at)=>{const a=new Vector3(...axis);return new Vector4(...a.clone().multiplyScalar(scale/unitsPerMM).toArray(),at-scale*(a.dot(new Vector3(...frame.wrist))/unitsPerMM+by))}
+  const palmX=flat(frame.across,.01/frame.width/3,frame.offset,2.5/3),palmY=flat(frame.forward,.01/frame.length*.875/rows,0,(1+.1*.875)/rows)
   g.setAttribute('ridgeLink',link);g.setAttribute('ridgeChart',chart);g.setAttribute('ridgeCoverage',coverage)
   // Three.js keeps one program, and the uniforms compiled with it, per
   // key on each material. Count binds so a second bind on the same
@@ -434,18 +469,18 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   const prev=m.onBeforeCompile,key=m.customProgramCacheKey
   const turn=(binds.get(m)??0)+1
   binds.set(m,turn)
-  const cache=()=>key.call(m)+'/whorl-6/'+turn
+  const cache=()=>key.call(m)+'/whorl-7/'+turn
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     Object.assign(shader.uniforms,{ridgeAtlas:{value:atlas},ridgeCells:{value:cells},ridgePalm:{value:palmMap},ridgeEndAt:{value:endAt},ridgeEnds:{value:ends},
       ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgeThick:{value:thickness},ridgePalmBox:{value:new Vector3(...palm.box)},
       ridgeRest:{value:easy?new Vector4(easy.at[0],easy.at[1],1/easy.size[0],1/easy.size[1]):new Vector4(0,0,1,1)},ridgeEase:{value:easy?easy.ease:0},
-      ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth,
+      ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth,ridgePalmX:{value:palmX},ridgePalmY:{value:palmY},
       ridgeDigits:{value:new Vector2(...PARTS[part].region.digits.slice(1))}})
     // A rigged file often keeps its scale in the skeleton and not in the mesh, so ask the skin itself how large it is drawn.
-    const vary='varying vec3 vSkinRest,vRidgeLink; varying vec4 vRidge; varying float vRidgeCoverage,vRidgeScale,vRidgeAlone;\n'
+    const vary='varying vec3 vSkinRest,vRidgeLink; varying vec4 vRidge; varying vec2 vRidgeSlot; varying float vRidgeCoverage,vRidgeScale,vRidgeDigit;\n'
     shader.vertexShader=vary+'attribute vec4 ridgeChart,ridgeCoverage; attribute vec3 ridgeLink;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nvSkinRest=ridgeCoverage.xyz;vRidge=ridgeChart;vRidgeLink=ridgeLink+(ridgeChart.w<0.?ridgeChart.xyz:vec3(0.));vRidgeAlone=ridgeChart.w>0.&&ridgeLink.z<=0.?ridgeChart.w:0.;vRidgeCoverage=ridgeCoverage.w;\n#ifdef USE_SKINNING\n{mat3 s_=mat3(modelMatrix*skinMatrix);vRidgeScale=max(length(s_[0]),max(length(s_[1]),length(s_[2])));}\n#else\nvRidgeScale=length(modelMatrix[0].xyz);\n#endif\n')
+      '#include <begin_vertex>','#include <begin_vertex>\nvSkinRest=ridgeCoverage.xyz;vRidge=vec4(ridgeChart.xy,abs(ridgeChart.w),ridgeChart.w);vRidgeLink=vec3(ridgeLink.xy,ridgeLink.z+max(0.,-ridgeChart.w));vRidgeDigit=max(0.,ridgeChart.w);vRidgeSlot=vec2(ridgeChart.z,ridgeChart.z*ridgeChart.z);vRidgeCoverage=ridgeCoverage.w;\n#ifdef USE_SKINNING\n{mat3 s_=mat3(modelMatrix*skinMatrix);vRidgeScale=max(length(s_[0]),max(length(s_[1]),length(s_[2])));}\n#else\nvRidgeScale=length(modelMatrix[0].xyz);\n#endif\n')
     // The direct diffuse term, inlined so its light can see less of the
     // ridges. A host that inlined it already keeps its own changes.
     let text=shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',ShaderChunk.lights_physical_pars_fragment)

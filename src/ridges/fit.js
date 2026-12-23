@@ -140,7 +140,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     }
     return best
   }
-  const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],links=[],tips=[],skin=[],both=new Map()
+  const v=new Vector3(),n=new Vector3(),q=new Vector3(),uv=[],samples=[],links=[],tips=[],rims=[],slopes=[],skin=[],both=new Map()
   // How much of the palm chart lies on a point: [u, v, weight]. `down` is
   // where, in segments below the last joint, a finger's part of it starts
   // and where it is whole.
@@ -190,32 +190,36 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       const r=far-7.5*pad.p.R+6*(1-(far>1e-6?n.dot(away)/far:1))
       if(r<nearest){nearest=r;owner=pad}
     }
-    let best=Infinity,sample,past=0
+    let best=Infinity,sample
     for(const pad of pads){
       if(pad!==owner)continue
       const {slot,lone,dip,axis,outward,lateral,p}=pad
       q.copy(v).sub(dip)
       const t=q.dot(axis),x=q.dot(lateral),y=q.dot(outward)
       const dist=Math.hypot(x,y,Math.max(0,t-p.len))/p.R
-      if(t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||dist>=best||y<(t>.6*p.len?-5.5:-2.6))continue
+      if(t<-1.6*p.shaft||dist>1.6*G.girth[0]||dist>=best)continue
       // A finger's pad chart hands over to the palm chart around the middle
       // of the segment, and both are there while it does. The thumb has
       // nothing below it: its ridges sink away toward its base.
       const mask=(lone?ramp(-.96*p.shaft,-.45*p.shaft,t):ramp(HAND_OVER[2]*p.shaft,HAND_OVER[1]*p.shaft,t))*ramp(-.3,.3,n.dot(outward)+(t>0?.8*Math.max(0,n.dot(axis)):0))*ramp(G.girth[0],G.girth[1],dist)
-      if(!mask)continue
       // The ridges close over the top of a finger just under the nail, not
       // at the middle of its end: lean the chart back as it nears the tip.
       const back=3.6*p.R*ramp(.3*p.len,p.end+.8*p.cap,t)
       chartAt(uv,0,p,1.56*x/p.R,-1.56*(y+back)/p.R,113+t*(t<0?51/p.shaft:31/p.len),mask)
-      sample=[i,slot,...uv];best=dist;past=t
+      // Skin past the edge of the print has a place on its chart as well, so
+      // that a triangle across the edge runs true between its corners.
+      rims.push([i,slot,uv[0],uv[1]])
+      // All of a pad chart's columns meet at one point on the end of the
+      // finger. There a triangle cannot run between its corners' chart
+      // coordinates, so it gets flat ones, centred on that point, as well.
+      if(uv[1]>.5){const a=(uv[0]-.5)*span,r=1-uv[1];tips.push([i,r*Math.sin(a),r*Math.cos(a)])}
+      if(!mask||t<(lone?-.96:HAND_OVER[2])*p.shaft||dist>G.girth[0]||y<(t>.6*p.len?-5.5:-2.6))continue
+      sample=[i,slot,...uv];best=dist
     }
     const [pu,pv,m]=onPalm(v,n)
+    if(m)slopes.push([i,n.dot(across),n.dot(forward)])
     if(!sample&&m)sample=[i,5,pu,pv,m]
     else if(sample&&!owner.lone&&m){links.push([i,pu,pv,m]);both.set(i,[sample[1],sample[2],sample[3],pu,pv])}
-    // All of a pad chart's columns meet at one point on the end of the
-    // finger. There a triangle cannot run between its corners' chart
-    // coordinates, so it gets flat ones, centred on that point, as well.
-    if(sample&&sample[1]!==5&&past>0){const a=(sample[2]-.5)*span,r=1-sample[3];tips.push([i,r*Math.sin(a)*sample[4],r*Math.cos(a)*sample[4]])}
     if(sample)samples.push(sample)
     // The print chart stops at the pad. Continue the tissue around the
     // dorsal side and the proximal phalanges without painting them.
@@ -248,7 +252,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   const back=v=>v.clone().multiplyScalar(unitsPerMM).toArray()
   const frame={wrist:back(wrist),across:across.toArray(),forward:forward.toArray(),normal:face.toArray(),
     width,length:palm,offset}
-  return {samples,links,tips,profile,digits,skin,frame}
+  return {samples,links,tips,rims,slopes,profile,digits,skin,frame}
 }
 
 // The palm chart is a canonical 100 by 100 palm. X runs across the hand,
