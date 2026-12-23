@@ -225,8 +225,7 @@ order, if both follow these rules.
   0 to 1, how much of the palm slot's relief Whorl draws at this fragment:
   its coverage of the surface times its fade with distance, and 0 outside
   the slot and in the row of triangles where the palm chart meets a digit's. A layer that also draws its palm relief itself should scale its
-  own copy by one minus this, inside `#ifdef WHORL_PALM_SHARE`. While
-  `growth` is under 1 it counts what has yet to grow as drawn. The
+  own copy by one minus this, inside `#ifdef WHORL_PALM_SHARE`. The
   function takes screen derivatives, so call it outside any branch. It
   works whichever layer was bound first.
 - **Where the normal changes.** Whorl edits `normal`, `diffuseColor` and

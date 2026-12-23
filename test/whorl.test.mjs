@@ -24,9 +24,9 @@ test('one call lays all four layers, and takes them all off',async t=>{
   assert.deepEqual(log,[]);assert(h.ridges&&h.creases&&h.tone&&h.skin);w.update(.016)
   w.dispose();clean(mesh,was);assert.equal(mesh.material.onBeforeCompile,hook)
 })
-test('growth takes the skin with it, and gives back what was set',async t=>{
+test('growth takes creases and skin with it, and gives back what was set',async t=>{
   workers(t);const w=await addWhorl(hand(),{...where,skin:{freckles:.4}}),s=w.hands[0].skin
-  w.growth=.5;assert.equal(s.depth,.5);assert.equal(s.freckles,.2);w.growth=0;assert.equal(s.depth,0);assert.equal(s.pores,0)
+  w.growth=.5;assert.equal(s.depth,.5);assert.equal(w.hands[0].creases.growth,.5);assert.equal(s.freckles,.2);w.growth=0;assert.equal(s.depth,0);assert.equal(s.pores,0)
   w.growth=1;assert.equal(s.depth,1);assert.equal(s.freckles,.4);s.freckles=.8;w.growth=.5;assert.equal(s.freckles,.4);w.dispose()
 })
 test('stylized is bolder and plainer, and an option given by name wins',async t=>{

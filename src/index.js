@@ -42,7 +42,7 @@ export async function addWhorl(object,options={}){
     hands,print,
     // 0 bare skin to 1 whole.
     get growth(){return hands[0].ridges.growth},
-    set growth(v){for(const h of hands){h.ridges.growth=v;h.fade?.(v)}},
+    set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;h.fade?.(v)}},
     // After posing: folds deepen as the hand closes, and skin draws smooth over the knuckles. Optional.
     update(dt){for(const h of hands){h.creases?.update(dt);h.skin?.update()}},
     dispose(){for(const h of [...hands].reverse())h.dispose()}

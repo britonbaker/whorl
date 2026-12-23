@@ -119,6 +119,17 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
       if(disposed)throw Error('Creases were disposed')
       part.uniforms.creaseCarvedDepth.value=between(v)
     },
+    // How far grown in the creases are, 0 to 1: everything this hook
+    // draws, the palm relief it draws itself, the folds a pose deepens and
+    // the joint creases, with their shade, their colour and what they ask
+    // the ridges to give way. 0 leaves no trace, 1 is the full look. A
+    // uniform: set it every frame if you like, nothing recompiles.
+    get growth(){return part.uniforms.creaseGrowth.value},
+    set growth(v){
+      if(disposed)throw Error('Creases were disposed')
+      if(typeof v!=='number'||!(v>=0&&v<=1))throw RangeError('growth must be between zero and one')
+      part.uniforms.creaseGrowth.value=v
+    },
     // Where the joint creases were placed, in the palm frame (mm).
     joints:fitted,
     // Call after the pose changes (after matrices are current) to deepen

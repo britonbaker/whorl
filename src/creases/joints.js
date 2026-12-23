@@ -418,7 +418,7 @@ const lines=style=>{
 // block of material.js. Every joint within reach adds its own lines, so
 // there is no seam where two joints meet.
 export const jointGLSL=(styles,count)=>`
-  if(vCreaseJointW>.001&&creaseShare.w>0.){
+  if(vCreaseJointW>.001&&creaseShare.w>0.&&creaseGrowth>0.){
     vec3 at=vec3(creaseXY.x*creaseFrame.y+creaseFrame.w,creaseXY.y*creaseFrame.z,vCreasePalm.z*creaseFrame.y);
     vec3 atX=vec3(creaseDX.x*creaseFrame.y,creaseDX.y*creaseFrame.z,creaseZX*creaseFrame.y);
     vec3 atY=vec3(creaseDY.x*creaseFrame.y,creaseDY.y*creaseFrame.z,creaseZY*creaseFrame.y);
@@ -459,7 +459,7 @@ export const jointGLSL=(styles,count)=>`
         ${pick(styles,lines)}
         folds+=min(1.,fold)*min(1.,2.*w);
         shut+=min(1.,fold)*min(1.,2.*w)*clamp(load,0.,1.);
-        creasePart=max(creasePart,part);
+        creasePart=max(creasePart,creaseGrowth*part);
       }
       // Back of the digit: slack skin over the knuckle, gathered into
       // short arcs that close around it. It pulls flat as the joint bends.
@@ -480,8 +480,8 @@ export const jointGLSL=(styles,count)=>`
         }
         folds+=.3*min(1.,fold)*min(1.,2.*w);
       }
-      creaseG+=grad;
+      creaseG+=creaseGrowth*grad;
     }
-    creaseV=1.-(1.-creaseV)*(1.-min(1.,folds));
-    creaseShut=max(creaseShut,min(1.,shut));
+    creaseV=1.-(1.-creaseV)*(1.-creaseGrowth*min(1.,folds));
+    creaseShut=max(creaseShut,creaseGrowth*min(1.,shut));
   }`

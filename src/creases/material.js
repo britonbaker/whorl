@@ -138,15 +138,19 @@ const early=(styles,count,carved)=>`
   #ifdef WHORL_PALM_SHARE
   creaseHost*=whorlPalmShare();
   #endif
-  float creaseMine=creaseShare.x+creaseShare.z-creaseHost;
+  // creaseGrowth scales everything this hook draws, colours and asks, 0
+  // to 1, so creases grow in with ridges that grow. The palm relief a
+  // host draws grows with the host, and the host's share counts what has
+  // yet to grow there as drawn, so only what is left here is scaled.
+  float creaseMine=(creaseShare.x+creaseShare.z-creaseHost)*creaseGrowth;
   if(creaseW>.001){
     vec4 creaseT=textureGrad(creasePalm,(creaseXY+vec2(50.,10.))*.01,creaseDX*.01,creaseDY*.01);
     creaseG+=creaseW*creaseMine*vec2(dot(creaseT.rg,creaseDX),dot(creaseT.rg,creaseDY));
-    creaseV=creaseT.b*creaseW*creaseShare.y;
+    creaseV=creaseT.b*creaseW*creaseShare.y*creaseGrowth;
     // Folds the pose has closed run deeper, each by its own amount.
     if(creaseFlex.w>0.){
       vec4 creaseF=textureGrad(creaseFolds,(creaseXY+vec2(50.,10.))*.01,creaseDX*.01,creaseDY*.01);
-      float creaseMore=creaseFlex.x*clamp(2.-creaseF.b,0.,1.)+creaseFlex.y*clamp(1.-abs(creaseF.b-2.),0.,1.)+creaseFlex.z*clamp(creaseF.b-2.,0.,1.);
+      float creaseMore=creaseGrowth*(creaseFlex.x*clamp(2.-creaseF.b,0.,1.)+creaseFlex.y*clamp(1.-abs(creaseF.b-2.),0.,1.)+creaseFlex.z*clamp(creaseF.b-2.,0.,1.));
       creaseG+=creaseW*creaseMore*vec2(dot(creaseF.rg,creaseDX),dot(creaseF.rg,creaseDY));
       creaseShut=min(1.,creaseMore*creaseF.a)*creaseW;
     }
@@ -155,7 +159,7 @@ const early=(styles,count,carved)=>`
   // Lines the mesh carries in its own shape: nothing is drawn, the ridges
   // are only asked to part along them.
   float creaseCK=smoothstep(${num(ASK[0])},${num(ASK[1])},vCreaseCarve.y*creaseCarvedDepth);
-  if(creaseCK>.001)creasePart=max(creasePart,creaseCarved*creaseCarvedAsk(creaseCD,creaseCF,creaseCK));`:''}
+  if(creaseCK>.001)creasePart=max(creasePart,creaseGrowth*creaseCarved*creaseCarvedAsk(creaseCD,creaseCF,creaseCK));`:''}
   creaseSlope=creaseG;
   #ifdef WHORL_VALLEY
   whorlValley=max(whorlValley,creasePart);
@@ -179,7 +183,8 @@ const relief=`
   vec3 creasePX=dFdx(-vViewPosition),creasePY=dFdy(-vViewPosition);
   vec3 creaseBX=cross(creasePY,normal),creaseBY=cross(normal,creasePX);
   float creaseDet=dot(creasePX,creaseBX);
-  if(abs(creaseDet)>1.e-16){
+  // Where nothing is drawn the normal is left exactly as it came.
+  if(abs(creaseDet)>1.e-16&&(creaseSlope.x!=0.||creaseSlope.y!=0.)){
     // Skin a pose has bunched up carries a steeper relief. Stop short of
     // a wall, where the shading would break up.
     vec3 creaseTilt=creaseMM*vCreaseScale*(creaseSlope.x*creaseBX+creaseSlope.y*creaseBY)/creaseDet;
@@ -246,6 +251,8 @@ export function patch(mesh,hand,{layer,include,joints=[],styles=[],knuckles=1,to
     creaseTaper:{value:0},
     creaseTone:{value:tone},
     creaseShade:{value:shade},
+    // How far grown in everything drawn here is, 0 (no trace) to 1.
+    creaseGrowth:{value:1},
     // 1 while lines the mesh carries ask the ridges to part.
     creaseCarved:{value:1},
     // How much of the carved lines' depth is drawn, 0 to 1.
@@ -281,7 +288,7 @@ export function patch(mesh,hand,{layer,include,joints=[],styles=[],knuckles=1,to
     const first=early(styles,count,!!carved)
     if(body.includes(lights)&&body.includes(begin))body=body.replace(maps,maps+'\n'+first).replace(lights,colour+'\n'+lights).replace(begin,relief+'\n'+begin)
     else body=body.replace(maps,maps+'\n'+first+colour+relief)
-    shader.fragmentShader=vary+`uniform sampler2D creasePalm,creaseFolds; uniform float creaseMM,creaseKnuckle,creaseTone,creaseShade,creaseTaper,creaseCarved,creaseCarvedDepth; uniform vec4 creaseShare,creaseFlex; uniform vec4 creaseJointInfo[${count}];
+    shader.fragmentShader=vary+`uniform sampler2D creasePalm,creaseFolds; uniform float creaseMM,creaseKnuckle,creaseTone,creaseShade,creaseGrowth,creaseTaper,creaseCarved,creaseCarvedDepth; uniform vec4 creaseShare,creaseFlex; uniform vec4 creaseJointInfo[${count}];
       // creaseV: how folded the skin is at rest. creaseShut: how far a pose has closed it.
       vec2 creaseSlope=vec2(0.); float creaseV=0.,creaseShut=0.;\n`+jointDeclGLSL+'\n'+(carved?carvedAskGLSL+'\n':'')+body
   }

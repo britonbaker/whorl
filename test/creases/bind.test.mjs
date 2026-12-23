@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {readFileSync} from 'node:fs'
 import {addCreases,palmCreases,DEPTH} from '../../src/creases/index.js'
 import {bind,mesh,shader,otherLayer,fakeWhorl} from './fixture.mjs'
 
@@ -325,4 +326,36 @@ test('a foot gets toe creases, and neither the palm fold map nor a wrist',()=>{
   assert.ok(hand.joints.some(j=>j.style==='wrist'))
   assert.equal(hand.joints.length,15)
   hand.dispose()
+})
+
+test('growth scales everything drawn here, from no trace at 0 to the full look at 1, through one uniform',()=>{
+  const m=mesh(),creases=addCreases(m,{...bind(),layer})
+  const s=compile(m),f=s.fragmentShader,v=s.vertexShader,version=m.material.version,key=m.material.customProgramCacheKey()
+  assert.equal(creases.growth,1)
+  assert.equal(s.uniforms.creaseGrowth.value,1)
+  for(const g of [0,.37,1]){creases.growth=g;assert.equal(s.uniforms.creaseGrowth.value,g);assert.equal(creases.growth,g)}
+  for(const bad of [-.01,1.01,NaN,Infinity,'0.5',undefined])assert.throws(()=>{creases.growth=bad},RangeError)
+  assert.equal(creases.growth,1)
+  // Nothing recompiles: the same program, no new texture or varying.
+  assert.equal(m.material.version,version)
+  assert.equal(m.material.customProgramCacheKey(),key)
+  assert.equal(compile(m).fragmentShader,f)
+  assert.ok(!v.includes('creaseGrowth'))
+  assert.equal(f.match(/uniform sampler2D crease[^;]*;/g).join(),'uniform sampler2D creasePalm,creaseFolds;')
+  for(const src of [f,v])assert.equal(src.match(/varying [^;]*Crease[^;]*;/g).join(),'varying vec4 vCreasePalm;,varying float vCreaseScale,vCreaseJointW;')
+  // Every part of what is drawn goes through it: the palm relief this hook
+  // draws for itself (not what the host draws, which grows on its own),
+  // the folds a pose deepens with their shade, the joint creases with
+  // their relief, colour, shade and ask, and the ask of carved lines.
+  for(const line of ['float creaseMine=(creaseShare.x+creaseShare.z-creaseHost)*creaseGrowth;','creaseV=creaseT.b*creaseW*creaseShare.y*creaseGrowth;',
+    'float creaseMore=creaseGrowth*(','creaseShut=min(1.,creaseMore*creaseF.a)*creaseW;','if(vCreaseJointW>.001&&creaseShare.w>0.&&creaseGrowth>0.){',
+    'creasePart=max(creasePart,creaseGrowth*part);','creaseG+=creaseGrowth*grad;','creaseV=1.-(1.-creaseV)*(1.-creaseGrowth*min(1.,folds));','creaseShut=max(creaseShut,creaseGrowth*min(1.,shut));'])
+    assert.ok(f.includes(line),line)
+  assert.deepEqual(f.match(/creaseG\+=[^;]*;/g).map(l=>l.slice(0,30)),['creaseG+=creaseW*creaseMine*ve','creaseG+=creaseW*creaseMore*ve','creaseG+=creaseGrowth*grad;'])
+  for(const l of f.match(/creasePart=max\(creasePart,[^;]*;/g))assert.ok(l.includes('creaseGrowth'),l)
+  assert.ok(readFileSync(new URL('../../src/creases/material.js',import.meta.url),'utf8').includes('creasePart=max(creasePart,creaseGrowth*creaseCarved*creaseCarvedAsk('))
+  // With nothing drawn the normal is left exactly as it came.
+  assert.ok(f.includes('if(abs(creaseDet)>1.e-16&&(creaseSlope.x!=0.||creaseSlope.y!=0.)){'))
+  creases.dispose()
+  assert.throws(()=>{creases.growth=.5},/disposed/)
 })

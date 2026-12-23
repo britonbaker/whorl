@@ -92,7 +92,7 @@ const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3
 const GONE=.66,PITCH=.5
 
 test('a digit crease parts the ridges once it shows: a strip of two or three ridges, and none along a line too shallow to see',()=>{
-  assert.ok(jointGLSL([STYLES.middle],1).includes('creasePart=max(creasePart,part);'))
+  assert.ok(jointGLSL([STYLES.middle],1).includes('creasePart=max(creasePart,creaseGrowth*part);'))
   for(const k of ['tip','middle','base','thumb']){
     const {lines}=strips(STYLES[k])
     assert.equal(lines.length,STYLES[k].lines.length)

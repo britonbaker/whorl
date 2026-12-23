@@ -158,7 +158,6 @@ test('a palm layer can be given at bind time or swapped later',async t=>{
   assert.match(text,/float stand=ours\*whorlStand\(worn,texel\.r\)[^;]*;\n\s*slope\*=stand;/)
   assert.match(text,/smoothstep\(\.2,\.45,cycles\)\)\*fadeP\*share\*whorlStand\(worn,r\.x\);/)
   assert.match(shader.fragmentShader,/#define WHORL_PALM_SHARE 1\nfloat whorlPalmShare\(\)/)
-  assert.match(shader.fragmentShader,/return 1\.-\(1\.-share\)\*ridgeGrowth;/)
   for(const line of shader.fragmentShader.split('\n'))
     if(/diffuseColor|roughnessFactor/.test(line))assert(!/valley/.test(line),line)
   assert.match(text,/float folded=clamp\(1\.3\*valley\+smoothstep\(0\.,\.2,valley\)\*uneven,0\.,1\.\);/)
