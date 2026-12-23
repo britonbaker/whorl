@@ -361,7 +361,9 @@ float whorlPalmShare(){
   vec2 uv=whorlPalmAt(),size=vec2(textureSize(ridgeAtlas,0));
   float foot=max(length(dFdx(uv)*size),length(dFdy(uv)*size))/ridgeScale,tile=size.x/3.;
   vec2 chart=(uv*size-vec2(2.*tile,tile*8./7.))/tile;
-  return vRidge.w<0.&&chart==clamp(chart,0.,1.)?-vRidge.w*(1.-smoothstep(3.,10.,foot)):0.;
+  float share=vRidge.w<0.&&chart==clamp(chart,0.,1.)?-vRidge.w*(1.-smoothstep(3.,10.,foot)):0.;
+  // What is left for another layer to draw grows in with the ridges.
+  return 1.-(1.-share)*ridgeGrowth;
 }
 `
 
