@@ -117,7 +117,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     // Ridges are never all one height. Broad patches stand a little taller
     // or lower, and the slim middle of a finger carries them lower than the
     // pad and the palm do.
-    float patchy=clamp(1.+.5*mottling+.8*vessels,.45,1.35);
+    float patchy=clamp(1.+.6*mottling+.3*vessels,.6,1.3);
     // Ridges thin out toward a fold. On the palm the fold can come from
     // the layer slot; anywhere, from a layer that raised whorlValley. The
     // nearer the fold, the less of each ridge still stands: first its
@@ -181,8 +181,8 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       sharp*=1.-ridgeEase*exp(-dot(rest,rest));
       // And they sink toward the wrist, not evenly.
       float high=chart.y*100.-10.;
-      float low=1.-smoothstep(ridgeTaper.y,ridgeTaper.x,high+22.*(mottling+.6*vessels));
-      sharp*=1.-low*(1.-clamp(ridgeTaper.z+.42*smoothstep(-.35,.5,vessels+.4*mottling),0.,1.));
+      float low=1.-smoothstep(ridgeTaper.y,ridgeTaper.x,high+24.*(mottling+.25*vessels));
+      sharp*=1.-low*(1.-clamp(ridgeTaper.z+.3*smoothstep(-.45,.55,mottling+.3*vessels),0.,1.));
       sharp*=patchy*mix(1.,.6,smoothstep(ridgeDigits.x,ridgeDigits.y,high));
       crest+=(r.x-.5)*min(1.,sharp);
       vec2 lean=ridgePalmHeight*sharp*r.yz*k;
