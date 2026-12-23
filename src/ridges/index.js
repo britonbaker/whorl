@@ -257,6 +257,7 @@ uniform highp sampler2D ridgeEndAt,ridgeEnds;
 // swaps the direct diffuse light for one lit by the normal with part of
 // the ridges taken back out, per channel. Relief from other layers stays.
 uniform float ridgeScatter,ridgeThick;
+#define WHORL_RIDGE_DELTA 1
 vec3 whorlRidgeDelta;
 vec3 whorlDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
   if(ridgeScatter<=0.||dot(whorlRidgeDelta,whorlRidgeDelta)<1.e-12)return irradiance;
@@ -346,7 +347,6 @@ RidgeEnd ridgeEnding(vec2 p,int n,out vec3 h){
 // ridge block, and the ridges that cross the fold flatten: on a finger
 // joint, a toe, the palm, anywhere the prints are drawn.
 #define WHORL_VALLEY 1
-#define WHORL_RIDGE_DELTA 1
 float whorlValley=0.;
 // What the ridge block found, for a layer that colours the skin after it:
 // how folded the skin is here, 0 to 1, whichever layer folded it, and how

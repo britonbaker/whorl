@@ -150,6 +150,7 @@ test('a palm layer can be given at bind time or swapped later',async t=>{
   assert.equal(fit.contract,6)
   const text=shader.fragmentShader
   assert.match(text,/#define WHORL_VALLEY 1\nfloat whorlValley=0\.;/)
+  assert.match(text,/#define WHORL_RIDGE_DELTA 1\nvec3 whorlRidgeDelta;/)
   assert(text.indexOf('float whorlValley=0.;')<text.indexOf('max(relief.r*layer,clamp(whorlValley,0.,1.))'))
   // It reaches the digit tiles as well as the palm.
   // Contract 5: ridges thin out toward a fold, flanks first, and the
