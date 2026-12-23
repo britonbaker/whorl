@@ -53,6 +53,10 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
   })
   bones.push({a:wrist.clone().addScaledVector(forward,-900),b:wrist,run:forward.clone(),back:face.clone().negate(),finger:0})
 
+  // Between two knuckles, and between the thumb and the first, loose skin gathers in longer creases.
+  const gaps=[],base=L.fingers.map(f=>pt(f[f.length>3?1:0])),heads=L.fingers.map((f,d)=>d===0||(L.secondThumb&&d===L.fingers.length-1)?base[d]:pt(f[0]))
+  for(let d=0;d+1<heads.length;d++){const thumb=d===0||(L.secondThumb&&d===heads.length-2),far=heads[d].distanceTo(heads[d+1]);gaps.push({at:heads[d].clone().lerp(heads[d+1],thumb?.45:.5).addScaledVector(forward,thumb?-2:-5),wide:thumb?.5*far:.42*far,long:thumb?24:16,much:thumb?.45:1})}
+
   // Which way each point faces, and its neighbours.
   const N=new Float64Array(3*n),a=new Vec(),b=new Vec(),c=new Vec(),q=new Vec(),count=new Uint32Array(n+1)
   for(let t=0;t<m;t++){const [i,j,k]=T.subarray(3*t,3*t+3);a.fromArray(P,3*i);b.fromArray(P,3*j).sub(a);c.fromArray(P,3*k).sub(a);b.cross(c);for(const v of [i,j,k]){N[3*v]+=b.x;N[3*v+1]+=b.y;N[3*v+2]+=b.z;count[v]+=2}}
@@ -71,7 +75,7 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
     if(rim.size)inward=spread(n,links,[...rim])
   }
 
-  const FB=new Float64Array(3*n),FP=new Float64Array(3*n),up=new Float32Array(n),finger=new Float32Array(n),knuckle=new Float32Array(n),last=new Int8Array(n).fill(-1),dir=new Vec(),back=new Vec()
+  const FB=new Float64Array(3*n),FP=new Float64Array(3*n),up=new Float32Array(n),finger=new Float32Array(n),knuckle=new Float32Array(n),gap=new Float32Array(n),last=new Int8Array(n).fill(-1),dir=new Vec(),back=new Vec()
   for(let i=0;i<n;i++){
     q.fromArray(P,3*i);dir.set(0,0,0);back.set(0,0,0);let all=0,fing=0,most=0
     for(const s of bones){const len=s.b.distanceTo(s.a),t=Math.min(1,Math.max(0,a.copy(q).sub(s.a).dot(s.run)/len)),d=a.copy(s.a).addScaledVector(s.run,t*len).distanceToSquared(q),w=1/(d+9)**3;dir.addScaledVector(s.run,w);back.addScaledVector(s.back,w);all+=w;fing+=w*s.finger;if(w>most){most=w;last[i]=s.end??-1}}
@@ -80,6 +84,8 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
     dir.normalize();const lean=Math.max(0,dir.dot(b));a.copy(dir).addScaledVector(back,-1.2*lean).projectOnPlane(b).normalize().toArray(FB,3*i);a.copy(dir).addScaledVector(back,1.2*lean).projectOnPlane(b).normalize().toArray(FP,3*i)
     let k=0;for(const j of knuckles){const l=a.copy(q).sub(j.at).dot(j.run),r=a.addScaledVector(j.run,-l).length();k=Math.max(k,Math.exp(-((l/j.size)**2))*smooth(2.4*j.size,1.5*j.size,r))}
     knuckle[i]=k*smooth(-.1,.45,up[i])
+    let w=0;for(const g of gaps){const l=a.copy(q).sub(g.at).dot(forward),r=a.addScaledVector(forward,-l).dot(across);w=Math.max(w,g.much*Math.exp(-((l/g.long)**2)-(r/g.wide)**2))}
+    gap[i]=w*smooth(-.1,.45,up[i])*(1-.6*finger[i])*(1-knuckle[i])
   }
   // The very ends of the digits, from under the nail's free edge round to the
   // pad, have ridges or nothing: no fine skin. A point is there if it faces
@@ -149,7 +155,8 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
     const shown=(g.show?g.show[i]:1)*(inward?smooth(0,fade,inward[w]):1)
     // Skin is never laid out by ruler: let the rows wander a little.
     const n=(s,f)=>drift(P[3*w]/f,P[3*w+1]/f,P[3*w+2]/f,seed+s),x=n(1,5)+1.4*n(2,14),y=.8*n(3,5)+1.6*n(4,14)
-    chart.set([A.X[w]+x,A.Y[w]+y,B.X[w]+x,B.Y[w]+y],4*i);field.set([side[w],knuckle[w],finger[w]+tip[w],.5+.5*(.72*n(11,19)+.28*n(12,7))-2*(1-shown)],4*i)}
+    chart.set([A.X[w]+x,A.Y[w]+y,B.X[w]+x,B.Y[w]+y],4*i);// The second part is above nothing on a knuckle, below it between two.
+    field.set([side[w],knuckle[w]-gap[w],finger[w]+tip[w],.5+.5*(.72*n(11,19)+.28*n(12,7))-2*(1-shown)],4*i)}
   if(!chart.every(Number.isFinite)||!field.every(Number.isFinite))throw Error('the skin could not be laid over this shape')
   const flat=v=>v.toArray()
   return {chart,field,knuckles:knuckles.map(j=>({...j,at:flat(j.at),run:flat(j.run),behind:flat(j.behind),back:flat(j.back),side:flat(j.run.clone().cross(j.back))})),area:[A.area,B.area]}

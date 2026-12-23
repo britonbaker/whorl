@@ -87,8 +87,8 @@ test('growth is a live number from 0 to 1, needs no new shader, and scales all t
   skin.growth=.25;assert.equal(skin.growth,.25);assert.equal(s.uniforms.skinGrowth.value,.25)
   for(const bad of [-.1,1.1,NaN,'1',null])assert.throws(()=>{skin.growth=bad},RangeError)
   assert.equal(skin.growth,.25);assert.equal(mesh.material.version,version);assert.equal(mesh.material.customProgramCacheKey(),key)
-  // Everything the shader draws hangs on this one line, and stops where it is nothing.
-  assert.match(s.fragmentShader,/float bare=clamp\(skinBare,0\.,1\.\)\*skinGrowth;/);assert.match(s.fragmentShader,/float cover=bare;/);assert.match(s.fragmentShader,/if\(cover>\.002\)\{/)
+  // Everything the shader draws hangs on this one line, blood color too, and stops where it is nothing.
+  assert.match(s.fragmentShader,/float bare=clamp\(skinBare,0\.,1\.\)\*skinGrowth;/);assert.match(s.fragmentShader,/float cover=bare;/);assert.match(s.fragmentShader,/flesh=bare\*/);assert.match(s.fragmentShader,/if\(max\(cover,flesh\)>\.002\)\{/)
   skin.dispose();assert.ok(!b.hasAttribute('skinChart'))
 })
 test('a hand that cannot have skin is left alone, with the reason',async()=>{
