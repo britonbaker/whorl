@@ -8,6 +8,7 @@ import {toon} from './toon.js'
 import {findHands,unitsFor,whyNone,cloneMaterial} from './character.js'
 import {checkOptions,checkColor,forAge} from './options.js'
 import {spots} from './view.js'
+import {settleTips} from './tips.js'
 export * from './ridges/index.js'
 export {addCreases,palmCreases,digitCreases,STYLES} from './creases/index.js'
 export {addTone,nailColor} from './tone/index.js'
@@ -43,7 +44,7 @@ export async function addWhorl(object,options={}){
   const print=typeof options.print==='number'?printId({printSeed:options.print}):options.print??ownPrint(object)
   parsePrint(print)
   if(object.isInstancedMesh||object.isBatchedMesh)throw Error('Whorl cannot draw on an InstancedMesh or BatchedMesh. Give each hand a Mesh of its own.')
-  let {side,landmarks}=options
+  let {side,landmarks}=options;const notes=[]
   // A bare hand, or one mesh whose points are given.
   const alone=object.isMesh&&(landmarks||!object.isSkinnedMesh)
   if(landmarks&&!alone){
@@ -52,11 +53,12 @@ export async function addWhorl(object,options={}){
     return addWhorl(meshes[0],{...options,print})
   }
   if(alone&&object.geometry?.hasAttribute('ridgeChart')&&!shared(object))throw Error('This mesh already has Whorl. Call dispose() on the first one before adding it again.')
-  if(landmarks?.tips){landmarks=ownSpace(object,landmarks);side=sideFor(landmarks,side);checkNear(object,landmarks,options.include)}
+  if(landmarks?.tips){landmarks=ownSpace(object,landmarks);side=sideFor(landmarks,side);checkNear(object,landmarks,options.include)
+    if(!landmarks.exact){const settled=settleTips(object,landmarks,options.include,l=>options.unitsPerMM??unitsFor(fromTips(l,side??'right')));landmarks=settled.landmarks;notes.push(...settled.notes)}}
   const sides=side?[side]:['left','right'],found=alone?[{side:side??'right',mesh:object,undo(){}}]:findHands(object,sides)
   if(!found.length){const why=whyNone(object,sides);throw Error(/^this character already/.test(why)?'T'+why.slice(1):'No hands found: '+why)}
   // Both hands grow at once. If one cannot be done, everything is put back, last first.
-  const notes=[],done=await Promise.allSettled(found.map(h=>one(h,{...options,landmarks,print},notes))),bad=done.find(d=>d.status==='rejected')
+  const done=await Promise.allSettled(found.map(h=>one(h,{...options,landmarks,print},notes))),bad=done.find(d=>d.status==='rejected')
   if(bad){for(let i=found.length;i--;)done[i].value?done[i].value.dispose():found[i].undo();throw bad.reason}
   const hands=done.map(d=>d.value)
   return {

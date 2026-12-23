@@ -21,7 +21,7 @@ test('both hands of a one-mesh character are lifted out, and put back',()=>{
   const {root,mesh}=body(),was=mesh.geometry,tris=was.index.count,found=findHands(root)
   assert.deepEqual(found.map(f=>f.side),['left','right'])
   assert.equal(found.reduce((n,f)=>n+f.mesh.geometry.index.count,mesh.geometry.index.count),tris)
-  for(const f of found){assert.equal(f.mesh.skeleton,mesh.skeleton);assert.notEqual(f.mesh.material,mesh.material);assert.equal(f.mesh.geometry.attributes.position.count,41*41)}
+  for(const f of found){assert.equal(f.mesh.skeleton,mesh.skeleton);assert.notEqual(f.mesh.material,mesh.material);assert.equal(f.mesh.geometry.attributes.position.count,41*41);assert.equal(f.mesh.frustumCulled,false)}
   for(const f of [...found].reverse())f.undo()
   assert.equal(mesh.geometry,was);assert.equal(root.children.length,2)
 })

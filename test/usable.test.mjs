@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Bone,BoxGeometry,Color,Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,ShaderLib,Vector3} from 'three'
+import {Bone,BoxGeometry,BufferAttribute,BufferGeometry,Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,ShaderLib,Skeleton,SkinnedMesh,Vector3} from 'three'
 import {addWhorl} from '../src/index.js'
 import {readRig} from '../src/ridges/rig.js'
 import {forAge} from '../src/options.js'
+import {settleTips} from '../src/tips.js'
 import {prepare} from '../src/ridges/pack.js'
 import {growNet} from '../src/skin/net.js'
 import {layChart} from '../src/skin/chart.js'
@@ -18,7 +19,7 @@ function workers(t){
   }
   return log
 }
-const hand=(m=new MeshStandardMaterial({color:'#a56a49'}))=>new Mesh(sheet(),m),where={unitsPerMM:1,landmarks,print:'W-0421'}
+const hand=(m=new MeshStandardMaterial({color:'#a56a49'}))=>new Mesh(sheet(),m),where={unitsPerMM:1,landmarks:{...landmarks,exact:true},print:'W-0421'}
 const says=(options,text)=>assert.rejects(addWhorl(hand(),{...where,...options}),e=>{assert.match(e.message,text);return true})
 
 test('a setting in the wrong place says where it goes',async()=>{
@@ -36,7 +37,7 @@ test('landmarks say which hand it is, and are checked against the mesh',async t=
   await says({landmarks:{...landmarks,wrist:[0,0,0],tips:landmarks.tips.map(p=>p.map(v=>v*9))}},/not on the mesh/)
   // The same points in the scene, on a mesh that has been moved, turned and shrunk.
   const mesh=hand();mesh.position.set(4,5,6);mesh.rotation.set(.3,.5,.7);mesh.scale.setScalar(.01);mesh.updateMatrixWorld(true)
-  const at=p=>new Vector3(...p).applyMatrix4(mesh.matrixWorld),far=await addWhorl(mesh,{...where,creases:false,skin:false,landmarks:{space:'world',wrist:at(landmarks.wrist),tips:landmarks.tips.map(at),normal:new Vector3(...landmarks.normal).transformDirection(mesh.matrixWorld)}})
+  const at=p=>new Vector3(...p).applyMatrix4(mesh.matrixWorld),far=await addWhorl(mesh,{...where,creases:false,skin:false,landmarks:{space:'world',exact:true,wrist:at(landmarks.wrist),tips:landmarks.tips.map(at),normal:new Vector3(...landmarks.normal).transformDirection(mesh.matrixWorld)}})
   assert.equal(far.hands[0].side,'left');assert(new Vector3(...far.hands[0].ridges.hand.landmarks.fingers[2].at(-1)).distanceTo(new Vector3(...landmarks.tips[2]))<1e-3);far.dispose()
 })
 test('hands that share a geometry and material each get their own, and give them back',async t=>{
@@ -50,7 +51,7 @@ test('hands that share a geometry and material each get their own, and give them
 test('a material with no room left for textures keeps its own look',async t=>{
   const log=workers(t),mesh=hand(),w=await addWhorl(mesh,where),h=w.hands[0]
   const draw=maxTextures=>{const s={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};mesh.material.onBeforeCompile(s,{capabilities:{maxTextures,maxVaryings:30}});return s.fragmentShader}
-  assert.match(draw(16),/ridgeAtlas/);assert.deepEqual(w.notes,[])
+  assert.match(draw(16),/ridgeAtlas/);assert(!w.notes.some(n=>/left the/.test(n)))
   assert.equal(draw(6),ShaderLib.physical.fragmentShader);assert.match(h.skipped,/left the left hand as it was/);assert(w.notes.length>0&&log.length>0);w.dispose()
 })
 test('no prints leaves the palm lines, and age changes every layer',async t=>{
@@ -66,6 +67,25 @@ test('at and aim find the pads, the palm and the back',async t=>{
   }
   const cam=new PerspectiveCamera(30,1,.1,10),a=h.aim(cam,'index');cam.updateMatrixWorld();const seen=a.position.clone().project(cam);assert(Math.hypot(seen.x,seen.y)<1e-6&&seen.z>-1&&seen.z<1)
   assert.throws(()=>h.at('toe'),/Expected 'thumb'/);w.dispose()
+})
+test('a hand that has just moved is looked for where it is now',async t=>{
+  workers(t);const g=sheet(),n=g.attributes.position.count,bone=new Bone(),root=new Group()
+  g.setAttribute('skinIndex',new BufferAttribute(new Uint16Array(4*n),4));g.setAttribute('skinWeight',new BufferAttribute(Float32Array.from({length:4*n},(_,i)=>i%4?0:1),4))
+  const mesh=new SkinnedMesh(g,new MeshStandardMaterial());root.add(bone,mesh);root.updateMatrixWorld(true);mesh.bind(new Skeleton([bone]))
+  const w=await addWhorl(mesh,{...where,creases:false,skin:false}),h=w.hands[0],was=h.at('index').position
+  bone.position.set(500,0,0);root.position.y=40
+  const now=h.at('index').position;assert(now.distanceTo(was.clone().add(new Vector3(500,40,0)))<1e-6);w.dispose()
+})
+test('a landmark short of the fingertip is moved to the end of the finger',()=>{
+  // Five separate fingers on a palm, as one joined sheet.
+  const p=[],index=[],id=new Map(),at=(x,y)=>{const k=x+','+y;if(!id.has(k)){id.set(k,p.length/3);p.push(x*4,y*4,0)}return id.get(k)},ends=[40,44,46,45,40]
+  for(let x=0;x<25;x++)for(let y=0;y<46;y++){const f=Math.floor(x/5);if(y>=22&&(x%5===4||y>=ends[f]))continue;const [a,b,c,d]=[at(x,y),at(x+1,y),at(x+1,y+1),at(x,y+1)];index.push(a,b,c,a,c,d)}
+  const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array(p),3));g.setIndex(index)
+  const mesh=new Mesh(g),true_=ends.map((y,f)=>[(5*f+2)*4,y*4,0]),l={wrist:[48,0,0],normal:[0,0,1]}
+  assert.deepEqual(settleTips(mesh,{...l,tips:true_}).notes,[])
+  const short=settleTips(mesh,{...l,tips:true_.map(([x,y])=>[x,y-35,0])});assert.equal(short.notes.length,5);assert.match(short.notes[1],/index landmark was \d+ mm short/)
+  short.landmarks.tips.forEach((t,i)=>assert(Math.abs(t.y-true_[i][1])<6&&Math.abs(t.x-true_[i][0])<12,String(i)))
+  assert.match(settleTips(mesh,{...l,tips:true_.map(([x])=>[x,70,0])}).notes[2],/does not look like the end/)
 })
 // One hand and its forearm, with fingers named by `name(finger, joint)`.
 function rig(hand,name,{fingers=5,joints=3,side=x=>x,other}={}){

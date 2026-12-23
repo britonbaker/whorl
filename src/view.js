@@ -37,8 +37,14 @@ export function spots(mesh,ridges,which){
     }
     return v.applyMatrix4(mesh.matrixWorld).clone()
   }
+  // Bones moved since the last frame was drawn have old matrices until they are asked.
+  const bones=mesh.isSkinnedMesh?mesh.skeleton.bones:[],roots=bones.filter(b=>!bones.includes(b.parent))
+  function pose(){
+    for(const b of roots)b.updateWorldMatrix(true,true)
+    mesh.updateWorldMatrix(true,false);if(mesh.isSkinnedMesh)mesh.updateMatrixWorld(true)
+  }
   function at(name='palm'){
-    const {index,out,along}=spot(name);mesh.updateWorldMatrix(true,false)
+    const {index,out,along}=spot(name);pose()
     const normal=moved(index,out.clone().multiplyScalar(u)),up=moved(index,along.clone().multiplyScalar(u)),mm=normal.length()
     normal.normalize();up.addScaledVector(normal,-up.dot(normal)).normalize()
     return {position:moved(index),normal,up,mm}

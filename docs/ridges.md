@@ -14,7 +14,7 @@ tissue are separate packages that can share a hand with it; see
 [docs/layers.md](layers.md).
 
 Ridges alone or ridges with creases is your choice. Whorl on its own gives
-a hand with prints and no folds. Add `whorl-creases` for the palm lines and
+a hand with prints and no folds. Add `addCreases`, also in this package, for the palm lines and
 joint creases, and the ridges thin out and stop at each fold:
 
 ```js

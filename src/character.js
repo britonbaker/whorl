@@ -60,8 +60,12 @@ function lift(mesh,near,name){
   own.setIndex(mine);left.setIndex(rest)
   const hand=new SkinnedMesh(own,cloneMaterial(mesh.material))
   hand.name=name;hand.bindMode=mesh.bindMode
+  // Three.js measures a skinned mesh once, in the pose it is first drawn in. A
+  // body is big enough for that, but a hand soon moves out of its own bounds
+  // and would vanish from close views, so it is always drawn.
+  hand.frustumCulled=false
   hand.position.copy(mesh.position);hand.quaternion.copy(mesh.quaternion);hand.scale.copy(mesh.scale)
-  hand.castShadow=mesh.castShadow;hand.receiveShadow=mesh.receiveShadow;hand.frustumCulled=mesh.frustumCulled;hand.renderOrder=mesh.renderOrder;hand.layers.mask=mesh.layers.mask
+  hand.castShadow=mesh.castShadow;hand.receiveShadow=mesh.receiveShadow;hand.renderOrder=mesh.renderOrder;hand.layers.mask=mesh.layers.mask
   if(mesh.morphTargetInfluences){hand.morphTargetInfluences=mesh.morphTargetInfluences;hand.morphTargetDictionary=mesh.morphTargetDictionary}
   hand.bind(mesh.skeleton,mesh.bindMatrix)
   return {hand,left}

@@ -26,7 +26,9 @@ console.log(whorl.print, whorl.notes)   // notes: plain sentences about anything
 It finds both hands by their bones, works out the units, and lifts each hand
 out of a one-mesh body into its own skinned mesh on the same skeleton.
 Animations keep working. The promise resolves when the hands are ready, after
-one to three seconds in workers, so do not hold the first frame for it.
+one to three seconds in workers, so do not hold the first frame for it. A
+browser without a graphics card, as in many test runs, can take 15 seconds or
+more: wait for the promise (set a flag after it), not for a fixed time.
 
 A wrong or misplaced option is an error that says what to write instead. Read
 the message before you change anything else.
@@ -43,9 +45,19 @@ await addWhorl(handMesh, {landmarks: {
 }})
 ```
 
-To find the points, look at a picture of the model from the palm side. An arm
-on the same mesh is fine. `unitsPerMM` is only for a hand that is not life
-size in meters: mesh units in one millimeter, so 0.1 for centimeters.
+To find the points, render the model from the palm side, look at the picture,
+and turn the pixel over the wrist and over each fingertip into a point:
+
+```js
+raycaster.setFromCamera(new THREE.Vector2(2 * x / width - 1, 1 - 2 * y / height), camera)
+const {point, face} = raycaster.intersectObject(handMesh)[0]   // point: in the scene, so use space: 'world'
+```
+
+For `normal`, take the direction from the palm to that camera. Points that do
+not belong to one hand are an error. Fingertips that sit short of the end of a
+finger are moved there, and `whorl.notes` says how far (`exact: true` in
+`landmarks` keeps them). An arm on the same mesh is fine. The size of the hand
+and which hand it is are worked out: do not pass `unitsPerMM` or `side`.
 
 ## 4. Whose hands
 
@@ -78,9 +90,11 @@ hand.aim(camera, 'back', {width: 60})     // 60 mm of skin across the view
 hand.at('index')                          // {position, normal, up, mm} in the scene, as posed now
 ```
 
-Names: `thumb`, `index`, `middle`, `ring`, `little`, `palm`, `back`. Call it
-every frame to follow a moving hand, and turn off anything else that moves the
-camera, such as OrbitControls. In a fist the pads face the palm, so open the
+Names: `thumb`, `index`, `middle`, `ring`, `little`, `palm`, `back`. `mm` is
+how long one millimeter of the hand is in the scene. Call `aim` every frame,
+after the animation has been updated, to follow a moving hand, and turn off
+anything else that moves the camera, such as OrbitControls. Other parts of the
+body can still pass in front. In a fist the pads face the palm, so open the
 hand first.
 
 Put a light off to one side: `light.position.copy(a.position).addScaledVector(a.normal, 300 * a.mm).addScaledVector(a.up, 300 * a.mm)`,
@@ -99,7 +113,9 @@ where `a` is what `aim` returned. Then check:
 | `style` | `'real'`, or `'stylized'` for fewer, bolder ridges and no pores. Stylized is the default on `MeshToonMaterial` |
 | `side` | `'left'` or `'right'`, for one hand only |
 | `color`, `palm` | color of the back of the hand, and of the palm |
-| `landmarks`, `unitsPerMM`, `include` | for a mesh without bones. `include: i => boolean` limits Whorl to some vertices |
+| `landmarks` | for a mesh without bones |
+| `include` | `i => boolean`, to keep Whorl to some of the mesh's vertices |
+| `unitsPerMM` | mesh units in a millimeter. Worked out unless you say |
 | `skin` | `{age, dryness, shine, pores, freckles, spots, veins, redness, patches}`, each 0 to 1, and `depth` 0 to 2 |
 | `ridges` | `{height}` 0 to 1.5, `{ridgeSpacing}` .7 to 2.5, `{patterns: ['whorl','loop','arch','reverse','loop']}` thumb first, `{resolution: 2}` for close-ups |
 | `creases` | `{depth}`, `{fine}`, each 0 to 2. The usual depth is .19 |
