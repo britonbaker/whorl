@@ -36,6 +36,14 @@ export function palmThinning(back,contrast=1){
   return (lo+hi)/2
 }
 
+// The palm of a hand whose back is this colour. As light as measured, in a
+// hue nearer that of any other palm: on dark skin rose brown, not orange.
+export function palmColor(back,contrast=1,pull=.62){
+  const palm=thin(back,palmThinning(back,contrast)),deep=Math.min(1,Math.max(0,Math.log(luminance(palm)/Math.max(luminance(back),1e-4))/1.1))
+  const rose=[PALE[0],PALE[1]*1.16,PALE[2]*1.36],k=luminance(palm)/luminance(rose),c=palm.map((v,i)=>v*(rose[i]*k/Math.max(v,1e-4))**(pull*deep)),l=luminance(palm)/luminance(c)
+  return c.map(v=>v*l)
+}
+
 // Half-gone pigment is a more saturated brown than either end: the thumb
 // side of the same photograph has more yellow in it than both the arm and
 // the palm. A log-colour push, strongest half way.

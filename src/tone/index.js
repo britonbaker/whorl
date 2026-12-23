@@ -1,6 +1,6 @@
 import {BufferAttribute,Color,Vector3} from 'three'
-import {palmThinning,palmLightness,lightness,thin,luminance,nailColor,BROWN,BLOOD} from './model.js'
-export {palmThinning,palmLightness,lightness,thin,nailColor}
+import {palmColor,palmThinning,palmLightness,lightness,thin,luminance,nailColor,BROWN,BLOOD} from './model.js'
+export {palmColor,palmThinning,palmLightness,lightness,thin,nailColor}
 
 const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 const glsl=v=>'vec3('+v.map(x=>x.toFixed(4)).join(',')+')'
@@ -113,6 +113,12 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
       const pad=(a,b,s,t)=>Math.exp(-(((x-a)/s)**2)-(((y-b)/t)**2))
       blood=Math.max(blood,.32*pad(-24,34,17,20),.36*pad(29,30,13,24),.34*pad(3,68,30,9))
     }
+    // A soft band of pigment lies a few millimetres either way of the
+    // finger joints, on the ridged side.
+    if(left<1)for(const {c} of digits)for(const k of [1,2]){
+      r.copy(q).sub(c[k]).divideScalar(mm);const u=c[k].clone().sub(c[k-1]).normalize(),a=r.dot(u)
+      if(r.lengthSq()-a*a<196)left+=(1-left)*.2*Math.exp(-((a/(k===1?4.5:3))**2))
+    }
     out[2*i]=1-fade*(1-left);out[2*i+1]=blood*smooth(-3,5,d[i])*(1+.8*lumps)
   }
   return out
@@ -145,7 +151,7 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
     if(next!=null)m.color.set(next)
     contrast=scale;chosen=own;back=m.color.toArray()
     // A palm colour of your own, for skin that is not a person's.
-    const palm=palmNow=chosen!=null?new Color(chosen).toArray():thin(back,palmThinning(back,contrast))
+    const palm=palmNow=chosen!=null?new Color(chosen).toArray():palmColor(back,contrast)
     gain.value.fromArray(palm.map((v,i)=>Math.log(v/Math.max(back[i],1e-4))))
     // How pigmented the hand is, from none to deep. All that pigment does,
     // in the creases, on the joints and in the furrows, goes by this.
@@ -154,7 +160,7 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
     return tone
   }
   const prev=m.onBeforeCompile,key=m.customProgramCacheKey
-  const cache=()=>key.call(m)+'/whorl-tone-4'
+  const cache=()=>key.call(m)+'/whorl-tone-5'
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     shader.uniforms.toneGain=gain;shader.uniforms.toneAmount=amount
@@ -168,11 +174,17 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
     left+=(1.-min(left,1.))*.26*toneAmount.y*fold;
   #endif
   left=max(left,0.);
+  // The loose skin over the joints holds far more pigment than the rest of
+  // the back; on light skin it is a touch redder.
+  float extra=max(0.,left-1.);left+=2.4*extra*smoothstep(0.,.05,extra);
   float half_=4.*clamp(left,0.,1.)*(1.-clamp(left,0.,1.));
   vec3 shift=(1.-left)*toneGain+deep*half_*${glsl(BROWN)};
   // Pigment hides blood; pale skin all over already shows its own.
   shift+=toneAmount.z*vTonePigment.y*(.25+.55*deep)*(1.-min(left,1.))*${glsl(BLOOD)};
+  shift+=extra*(1.-smoothstep(.1,.6,deep))*vec3(-.05,-.42,-.36)+toneAmount.z*vTonePigment.y*deep*(1.-min(left,1.))*vec3(0.,.04,.06);
   #ifdef WHORL_FOLD
+    // On dark skin the folds of the palm are thin purple brown lines.
+    shift+=toneAmount.y*deep*(1.-min(left,1.))*(smoothstep(.3,.95,whorlFold)*vec3(-.5,-.62,-.5)+sqrt(max(0.,whorlFold))*vec3(-.1,-.16,-.15));
     // On light skin a fold has no pigment to show. It is a little darker
     // and warmer than the skin beside it, as on photographed palms.
     shift+=toneAmount.y*(1.-smoothstep(.1,.75,deep))*pow(whorlFold,1.5)*vec3(-.02,-.08,-.085);

@@ -47,6 +47,7 @@ least squares fit to 15 people, Table 1 of
 - 15 people is few. Resampling them puts the slope anywhere from 0.07 to 0.46.
 - They were measured on the inner forearm, not the back of the hand, which
   sees more sun and is usually darker.
+- Hues, creases and knuckles on dark skin were matched by eye to photographs of six dark hands. No published measurements of palm color were found.
 - Only lightness was measured in people. The hues, the crease colour and the
   red of the fingertips are set by eye. The width of the fade was matched to
   one public-domain photograph of one dark-skinned hand.
