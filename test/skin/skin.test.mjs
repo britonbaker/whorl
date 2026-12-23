@@ -69,3 +69,24 @@ test('a rig may lack its little finger and last joints',()=>{
   const mesh=new T.SkinnedMesh(new T.BufferGeometry(),new T.MeshStandardMaterial());mesh.bind(new T.Skeleton(bones))
   const m=rigLandmarks(mesh,'right');assert.equal(m.fingers.length,4);assert.ok(m.fingers.every(f=>f.length===3));describe(mesh,{side:'right'})
 })
+const {addSkin}=await import('../../src/skin/index.js')
+test('growth is a live number from 0 to 1, needs no new shader, and scales all there is',async()=>{
+  const {g,marks}=cartoon(3),b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(g.position,3));b.setIndex(new T.BufferAttribute(g.index,1))
+  const mesh=new T.Mesh(b,new T.MeshStandardMaterial()),skin=await addSkin(mesh,{landmarks:marks});assert.equal(skin.skipped,null)
+  const s={uniforms:{},vertexShader:T.ShaderLib.physical.vertexShader,fragmentShader:T.ShaderLib.physical.fragmentShader};mesh.material.onBeforeCompile(s)
+  const {version}=mesh.material,key=mesh.material.customProgramCacheKey();assert.equal(skin.growth,1);assert.equal(s.uniforms.skinGrowth.value,1)
+  skin.growth=.25;assert.equal(skin.growth,.25);assert.equal(s.uniforms.skinGrowth.value,.25)
+  for(const bad of [-.1,1.1,NaN,'1',null])assert.throws(()=>{skin.growth=bad},RangeError)
+  assert.equal(skin.growth,.25);assert.equal(mesh.material.version,version);assert.equal(mesh.material.customProgramCacheKey(),key)
+  // Everything the shader draws hangs on this one line, and stops where it is nothing.
+  assert.match(s.fragmentShader,/float bare=clamp\(skinBare,0\.,1\.\)\*skinGrowth;/);assert.match(s.fragmentShader,/float cover=bare;/);assert.match(s.fragmentShader,/if\(cover>\.002\)\{/)
+  skin.dispose();assert.ok(!b.hasAttribute('skinChart'))
+})
+test('a hand that cannot have skin is left alone, with the reason',async()=>{
+  const warn=console.warn;let said='';console.warn=t=>said+=t
+  try{
+    const mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshToonMaterial()),skin=await addSkin(mesh);assert.match(skin.skipped,/MeshToonMaterial/);assert.match(said,/MeshToonMaterial/)
+    skin.growth=.5;skin.age=.9;skin.update();assert.throws(()=>{skin.growth=2},RangeError);assert.throws(()=>{skin.age=2},RangeError);skin.dispose();assert.ok(!mesh.geometry.hasAttribute('skinChart'))
+    await assert.rejects(addSkin(mesh,{age:3}),RangeError)
+  }finally{console.warn=warn}
+})

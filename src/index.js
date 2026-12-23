@@ -27,7 +27,7 @@ export {findHands} from './character.js'
 // its own, worked out from its name and shape, so they are the same next time.
 const LOOKS={
   real:{ridges:{},creases:{},skin:{}},
-  stylized:{ridges:{ridgeSpacing:1.7,thickness:1.5,scatter:.35,finish:.5},creases:{fine:0},skin:false}
+  stylized:{ridges:{ridgeSpacing:1.7,thickness:1.5,scatter:.35,finish:.5},creases:{fine:0,depth:.32,tone:1},skin:false}
 }
 export async function addWhorl(object,options={}){
   if(!LOOKS[options.style??'real'])throw Error("style must be 'real' or 'stylized'")
@@ -44,7 +44,7 @@ export async function addWhorl(object,options={}){
     hands,print,
     // 0 bare skin to 1 whole.
     get growth(){return hands[0].ridges.growth},
-    set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;h.fade?.(v)}},
+    set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v}},
     // After posing: folds deepen as the hand closes, and skin draws smooth over the knuckles. Optional.
     update(dt){for(const h of hands){h.creases?.update(dt);h.skin?.update()}},
     dispose(){for(const h of [...hands].reverse())h.dispose()}
@@ -72,17 +72,8 @@ async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,colo
     const fine=skin?await as(()=>addSkin(mesh,{whorl:own,...(cut?{fade:25}:{}),seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin})):null
     if(fine)keep(fine)
     if(drawn)keep(drawn.after())
-    return {side,mesh,ridges:own,creases:lines,tone:shade,skin:fine,fade:fine&&fader(fine),dispose(){off();undo()}}
+    return {side,mesh,ridges:own,creases:lines,tone:shade,skin:fine,dispose(){off();undo()}}
   }catch(e){off();throw e}
-}
-// Growth brings the skin in with the ridges.
-function fader(skin){
-  let full=null
-  return v=>{
-    full??={depth:skin.depth,...skin.look}
-    const part={depth:full.depth*v};for(const k of ['pores','freckles','spots','veins','redness','patches'])part[k]=full[k]*v
-    skin.set(part);if(v===1)full=null
-  }
 }
 // The other layers take a smaller number than a print has room for.
 const fold=n=>10000+(Math.imul(n>>>0,2654435761)^Math.imul(n/4294967296,2246822519))%500000+500000

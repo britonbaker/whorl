@@ -47,7 +47,7 @@ will see the creases and the palm color, not the ridges.
 ## Options people ask for
 
 - Close-ups: `{ridges: {resolution: 2}}`. Four times the texture memory.
-- Cartoon or low-detail character: `{style: 'stylized'}`. Fewer, bolder ridges, main folds only, no pores. The default for `MeshToonMaterial`.
+- Cartoon or low-detail character: `{style: 'stylized'}`. Fewer, bolder ridges, main folds only and drawn a little darker, no pores. The default for `MeshToonMaterial`.
 - Skin: `{skin: {age, dryness, shine, pores, freckles, veins, redness, patches}}`, each 0 to 1, and `depth` 0 to 2. Change later on `whorl.hands[i].skin`. If a hand could not take skin, `skin.skipped` says why and the other layers stay.
 - Leave a layer out: `{creases: false}`, `{skin: false}` or `{tone: false}`.
 - Palm color of your own: `{palm: '#b98a72'}`. Color is skipped when the material has a texture; `{tone: true}` forces it.
