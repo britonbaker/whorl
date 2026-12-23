@@ -1,4 +1,6 @@
-# Whorl reference
+# Ridges
+
+> This page is about one layer on its own, `addRidges`. With `addWhorl`, which most people want, its settings go under `ridges: {}` and its handle is `whorl.hands[i].ridges`. Start with [AGENTS.md](../AGENTS.md).
 
 Procedural fingerprints and palm prints for Three.js hands.
 
@@ -95,6 +97,7 @@ vertices belong to it.
 | `finish` | `0.85` | 0 to 1. How much the skin's roughness and tone vary. |
 | `smooth` | `1` | 0 to 1. How far the material's own normal-map detail is flattened under the prints. See below. |
 | `scatter` | `0.6` | 0 to 1. How far light under the skin softens the ridges in the diffuse light. See [Light through the ridges](#light-through-the-ridges). |
+| `height` | `1` | 0 to 1.5. How far the ridges stand out: 0 leaves none, .6 is worn. Can be changed later on the handle. |
 | `thickness` | `1` | 0 to 2. A ridge is thicker skin, so seen straight on it is a little darker and warmer than the furrow beside it. 0 turns that off. |
 | `flow` | none | `{ends, wander}`, each 0 to 2, 1 as usual: how many ridges start or stop on a fingertip, and how much they stray. Not kept in the print ID, and seed 0 ignores it. |
 | `landmarks`, `include` | | See above. |

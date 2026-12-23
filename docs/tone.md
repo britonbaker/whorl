@@ -1,5 +1,7 @@
 # Palm color
 
+> This page is about one layer on its own, `addTone`. With `addWhorl`, which most people want, its settings go under `tone: {}` and its handle is `whorl.hands[i].tone`. Start with [AGENTS.md](../AGENTS.md).
+
 Palms are paler than the backs of hands, and the darker the skin the bigger
 the difference. A hand painted in one flat colour gets this wrong for most
 people. This layer colours the palm from the colour of the back.

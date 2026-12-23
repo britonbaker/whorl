@@ -292,12 +292,12 @@ function reachOf(g,hand,include){
 }
 // Samplers and varyings this material will use, so a hand with many maps
 // keeps its look instead of failing to draw.
-function roomFor(s,r){
+export function roomFor(s,r,more=1){
   const cap=r?.capabilities;if(!cap)return
   const names=(text,sort,kind)=>new Map([...text.matchAll(new RegExp('\\b'+sort+'\\s+(?:highp |mediump |lowp )?('+kind+')\\s+([^;]+);','g'))].flatMap(m=>m[2].split(',').map(n=>[n.trim().replace(/\W.*/s,''),m[1]])))
   const maps=Object.keys(s).filter(k=>/map$/i.test(k)&&s[k]===true),shade=maps.filter(k=>k!=='displacementMap'),lit=['numDirLightShadows','numSpotLightShadows','numPointLightShadows','numSpotLightMaps'].map(k=>s[k]||0),shadows=lit.reduce((a,b)=>a+b,0)
   const own=[...names(s.fragmentShader,'uniform','sampler\\w+').keys()].filter(k=>!(k in s)&&!(k in s.uniforms&&/Map$/.test(k)&&!s.uniforms[k]?.value)).length,textures=own+shade.length+(s.envMap&&!shade.includes('envMap')?1:0)+shadows+(s.numRectAreaLights>0?2:0)+(s.transmission?1:0)+1
-  if(textures+1>cap.maxTextures)return 'its material already uses '+textures+' of the '+cap.maxTextures+' textures this graphics card can read at once'
+  if(textures+more>cap.maxTextures)return 'its material already uses '+textures+' of the '+cap.maxTextures+' textures this graphics card can read at once'
   let rows=1+shadows+(s.vertexTangents?2:0)+(s.vertexColors?1:0)+3,loose=2+2*shade.length;for(const t of names(s.vertexShader,'varying','float|vec2|vec3|vec4').values())t==='float'?loose++:t==='vec2'?loose+=2:(rows++,t==='vec3'&&loose--)
   // Single numbers fill the gaps beside three-part ones.
   rows+=Math.max(0,Math.ceil(loose/4))

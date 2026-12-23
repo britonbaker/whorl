@@ -1,9 +1,13 @@
-import {addRidges,parsePrint,printFor,fromTips,rigLandmarks} from './ridges/index.js'
+import {Color,Vector3} from 'three'
+import {addRidges,parsePrint,printFor,printId,fromTips,rigLandmarks} from './ridges/index.js'
 import {addCreases} from './creases/index.js'
 import {addTone} from './tone/index.js'
-import {addSkin} from './skin/index.js'
+import {addSkin,roomFor} from './skin/index.js'
+import {DEPTH} from './creases/index.js'
 import {toon} from './toon.js'
-import {findHands,unitsFor} from './character.js'
+import {findHands,unitsFor,whyNone,cloneMaterial} from './character.js'
+import {checkOptions,checkColor,forAge} from './options.js'
+import {spots} from './view.js'
 export * from './ridges/index.js'
 export {addCreases,palmCreases,digitCreases,STYLES} from './creases/index.js'
 export {addTone,nailColor} from './tone/index.js'
@@ -23,6 +27,8 @@ export {findHands} from './character.js'
 // under a layer's name wins over the style. A MeshToonMaterial is stylized
 // unless you say otherwise.
 //
+// `age`, in years, sets the skin, the ridges and the folds to suit.
+//
 // `print` says whose hands these are. Left out, the character gets prints of
 // its own, worked out from its name and shape, so they are the same next time.
 const LOOKS={
@@ -30,18 +36,33 @@ const LOOKS={
   stylized:{ridges:{ridgeSpacing:1.7,thickness:1.5,scatter:.35,finish:.5},creases:{fine:0,depth:.32,tone:1},skin:false}
 }
 export async function addWhorl(object,options={}){
-  if(!LOOKS[options.style??'real'])throw Error("style must be 'real' or 'stylized'")
-  const {side,print=ownPrint(object)}=options,sides=side?[side]:['left','right']
+  checkOptions(options);checkColor('color',options.color,Color);checkColor('palm',options.palm,Color)
+  // What a loader hands back is not the character, but holds it.
+  if(object&&!object.isObject3D&&object.scene?.isObject3D)object=object.scene
+  if(!object?.isObject3D)throw TypeError('addWhorl needs a loaded character: a Three.js object such as gltf.scene, not '+(object===null?'null':Array.isArray(object)?'an array':typeof object?.then==='function'?'a promise (await it first)':typeof object))
+  const print=typeof options.print==='number'?printId({printSeed:options.print}):options.print??ownPrint(object)
+  parsePrint(print)
+  if(object.isInstancedMesh||object.isBatchedMesh)throw Error('Whorl cannot draw on an InstancedMesh or BatchedMesh. Give each hand a Mesh of its own.')
+  let {side,landmarks}=options
   // A bare hand, or one mesh whose points are given.
-  const alone=object.isMesh&&(options.landmarks||!object.isSkinnedMesh)
-  const found=alone?[{side:side??'right',mesh:object,undo(){}}]:findHands(object,sides)
-  if(!found.length)throw Error('No hands found. Whorl reads finger bones by name (Mixamo, VRM, Rigify, Epic). For another rig, pass one hand mesh with landmarks: {wrist, tips, normal}.')
+  const alone=object.isMesh&&(landmarks||!object.isSkinnedMesh)
+  if(landmarks&&!alone){
+    const meshes=[];object.traverse(o=>{if(o.isMesh)meshes.push(o)})
+    if(meshes.length!==1)throw Error('landmarks go with one mesh, and this object has '+meshes.length+'. Pass the hand mesh itself.')
+    return addWhorl(meshes[0],{...options,print})
+  }
+  if(alone&&object.geometry?.hasAttribute('ridgeChart')&&!shared(object))throw Error('This mesh already has Whorl. Call dispose() on the first one before adding it again.')
+  if(landmarks?.tips){landmarks=ownSpace(object,landmarks);side=sideFor(landmarks,side);checkNear(object,landmarks,options.include)}
+  const sides=side?[side]:['left','right'],found=alone?[{side:side??'right',mesh:object,undo(){}}]:findHands(object,sides)
+  if(!found.length){const why=whyNone(object,sides);throw Error(/^this character already/.test(why)?'T'+why.slice(1):'No hands found: '+why)}
   // Both hands grow at once. If one cannot be done, everything is put back, last first.
-  const done=await Promise.allSettled(found.map(h=>one(h,{...options,print}))),bad=done.find(d=>d.status==='rejected')
+  const notes=[],done=await Promise.allSettled(found.map(h=>one(h,{...options,landmarks,print},notes))),bad=done.find(d=>d.status==='rejected')
   if(bad){for(let i=found.length;i--;)done[i].value?done[i].value.dispose():found[i].undo();throw bad.reason}
   const hands=done.map(d=>d.value)
   return {
     hands,print,
+    // Plain sentences about anything left out, and why.
+    get notes(){return [...new Set([...notes,...hands.flatMap(h=>[h.skipped,h.skin?.skipped&&'Skin left off the '+h.side+' hand: '+h.skin.skipped+'.'].filter(Boolean))])]},
     // 0 bare skin to 1 whole.
     get growth(){return hands[0].ridges.growth},
     set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v}},
@@ -51,30 +72,104 @@ export async function addWhorl(object,options={}){
   }
 }
 
-async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,color,palm,style=mesh.material.isMeshToonMaterial?'stylized':'real',ridges,creases,tone={},skin}){
-  const look=LOOKS[style],mix=(a,b)=>b===false?false:b==null||b===true?(a===false&&b===true?{}:a):{...a,...b}
-  ridges=mix(look.ridges,ridges);creases=mix(look.creases,creases);skin=mix(look.skin,skin)
-  const drawn=mesh.material.isMeshToonMaterial?toon(mesh.material):null,as=drawn?.as??(f=>f())
-  if(!drawn&&!mesh.material.isMeshStandardMaterial)throw Error('Whorl needs a MeshStandardMaterial, MeshPhysicalMaterial or MeshToonMaterial on '+(mesh.name||'the hand'))
+const vec=p=>p?.isVector3?p.clone():new Vector3(...p)
+// Points given in the scene, {space: 'world'}, moved into the mesh's own space.
+function ownSpace(mesh,l){
+  if(!l.wrist||!Array.isArray(l.tips)||l.tips.length<3)throw Error('landmarks need a wrist and three to eight tips, thumb first')
+  if(l.space==null||l.space==='mesh')return l
+  if(l.space!=='world')throw Error("landmarks: {space} is 'mesh', the mesh's own coordinates, or 'world'")
+  mesh.updateWorldMatrix(true,false)
+  const into=mesh.matrixWorld.clone().invert(),p=v=>vec(v).applyMatrix4(into)
+  return {...l,space:'mesh',wrist:p(l.wrist),tips:l.tips.map(p),...(l.normal?{normal:p(vec(l.wrist).add(vec(l.normal).setLength(vec(l.tips[2]).distanceTo(vec(l.wrist))))).sub(p(l.wrist)).normalize()}:{})}
+}
+// The way the palm faces and the order of the fingers say which hand it is.
+function sideFor({wrist,tips,normal,secondThumb},side){
+  if(!normal||secondThumb)return side
+  const w=vec(wrist),t=tips.map(vec),turn=t[2].sub(w).cross(t.at(-1).clone().sub(t[1])).normalize().dot(vec(normal).normalize())
+  if(Math.abs(turn)<.3)throw Error('landmarks: the normal must point straight out of the palm, square to the fingers')
+  const is=turn>0?'right':'left'
+  if(side&&side!==is)throw Error(`These landmarks are those of a ${is} hand, but side is '${side}'. Either side is wrong (leave it out and it is worked out), or normal points out of the back and not the palm, or the tips are not in order from thumb to little finger.`)
+  return is
+}
+function checkNear(mesh,{wrist,tips},include=()=>true){
+  const P=mesh.geometry.attributes.position,q=new Vector3(),w=vec(wrist),span=vec(tips[2]).distanceTo(w);if(!P)return
+  tips.forEach((t,n)=>{
+    const at=vec(t);let best=Infinity;for(let i=0;i<P.count;i++)if(include(i))best=Math.min(best,q.fromBufferAttribute(P,i).distanceToSquared(at)||Infinity)
+    if(!(Math.sqrt(best)<.3*span)){
+      mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox,f=v=>'['+v.toArray().map(x=>+x.toPrecision(3)).join(', ')+']'
+      throw Error(`landmarks: tip ${n} (${f(at)}) is not on the mesh, whose points run from ${f(b.min)} to ${f(b.max)}. Landmarks are in the mesh's own coordinates, before its position, rotation and scale. For points in the scene add space: 'world'.`)
+    }
+  })
+}
+
+// Clones of a model share its geometry and material. Prints belong to one
+// hand, so a second hand on the same ones gets copies until it is disposed.
+const taken=new WeakMap(),OURS=['ridgeChart','ridgeCoverage','ridgeLink','creaseRest','creaseCarve','creaseSoft','tonePigment','skinChart','skinField']
+const shared=mesh=>taken.has(mesh.geometry)&&taken.get(mesh.geometry).mesh!==mesh
+function ownCopies(mesh){
+  const g=mesh.geometry,m=mesh.material,mine=[]
+  if(taken.has(g)){mesh.geometry=g.clone();for(const k of OURS)mesh.geometry.deleteAttribute(k)}
+  if(taken.has(m)){const t=taken.get(m);mesh.material=cloneMaterial(m,t);mesh.material.color?.copy(t.color)}
+  for(const x of [mesh.geometry,mesh.material]){mine.push(x);taken.set(x,{mesh,color:x.color?.clone(),onBeforeCompile:Object.hasOwn(x,'onBeforeCompile')?x.onBeforeCompile:null,customProgramCacheKey:Object.hasOwn(x,'customProgramCacheKey')?x.customProgramCacheKey:null})}
+  return ()=>{
+    for(const x of mine)taken.delete(x)
+    if(mesh.geometry!==g){mesh.geometry.dispose();mesh.geometry=g}
+    if(mesh.material!==m){mesh.material.dispose();mesh.material=m}
+  }
+}
+// A material with many textures of its own can leave a graphics card no room
+// for Whorl's. The hand then keeps its own look, where it would not be drawn at all.
+function guard(m,host,hand){
+  const prev=m.onBeforeCompile,key=m.customProgramCacheKey,cache=()=>key.call(m)+'/whorl-room'
+  function hook(s,r){
+    const {vertexShader,fragmentShader}=s;prev.call(this,s,r)
+    const full=roomFor(s,r,0);hand.skipped=null
+    if(!full)return
+    s.vertexShader=vertexShader;s.fragmentShader=fragmentShader;host.call(this,s,r)
+    hand.skipped=`Whorl left the ${hand.side} hand as it was: with Whorl ${full.replace('its material already','its material')}. Use fewer texture maps on it, or pack them together.`
+    console.warn(hand.skipped)
+  }
+  m.onBeforeCompile=hook;m.customProgramCacheKey=cache;m.needsUpdate=true
+  return {dispose(){if(m.onBeforeCompile===hook)m.onBeforeCompile=prev;if(m.customProgramCacheKey===cache)m.customProgramCacheKey=key;m.needsUpdate=true}}
+}
+
+async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,color,palm,style=mesh.material.isMeshToonMaterial?'stylized':'real',ridges,creases,tone={},skin},notes){
+  if(Array.isArray(mesh.material))throw Error('Whorl needs one material on '+(mesh.name||'the hand')+', and it has '+mesh.material.length+'. Give the hand a mesh and material of its own.')
+  const base=LOOKS[style],years=age==null?null:forAge(age),look=!years?base:{
+    ridges:{...base.ridges,...years.ridges,ridgeSpacing:(base.ridges.ridgeSpacing??1)*years.ridges.ridgeSpacing},
+    creases:{...base.creases,depth:(base.creases.depth??DEPTH)*years.creases.depth},skin:base.skin&&{...base.skin,...years.skin}},mix=(a,b)=>b===false?false:b==null||b===true?(a===false&&b===true?{}:a):{...a,...b}
+  // The other layers find their way by the ridges, so without them the ridges are laid flat.
+  ridges=ridges===false?{...look.ridges,height:0,thickness:0}:mix(look.ridges,ridges);creases=mix(look.creases,creases);skin=mix(look.skin,skin)
+  const was=mesh.material;let drawn=was.isMeshToonMaterial?toon(was):null;const as=f=>drawn?drawn.as(f):f()
+  if(!drawn&&!mesh.material.isMeshStandardMaterial)throw Error('Whorl needs a MeshStandardMaterial, MeshPhysicalMaterial or MeshToonMaterial on '+(mesh.name||'the hand')+', which has a '+(mesh.material?.type??'missing material')+'. Convert it: mesh.material = new MeshStandardMaterial({color, map, normalMap})')
   const marks=landmarks?(landmarks.tips?fromTips(landmarks,side):landmarks):mesh.isSkinnedMesh?rigLandmarks(mesh,side):null
   const units=unitsPerMM??(marks?.fingers?unitsFor(marks):.001)
   // The creases and the skin's unevenness follow the print, so one ID is one person; left and right differ.
   const who=parsePrint(print).printSeed,seed=(who>9999?fold(who):who)*2+(side==='left'?1:0)
-  const on=[],keep=l=>{on.push(l);return l},off=()=>{while(on.length)on.pop().dispose()}
+  // Host hook first, before anything is laid over it.
+  const free=ownCopies(mesh);if(drawn&&mesh.material!==was)drawn=toon(mesh.material)
+  const host=mesh.material.onBeforeCompile,hand={side,mesh,skipped:null}
+  const on=[],keep=l=>{on.push(l);return l},off=()=>{while(on.length)on.pop().dispose();free()}
   try{
     if(drawn)keep(drawn.before())
-    const own=keep(await as(()=>addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...ridges})))
+    const own=keep(await as(()=>addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...(marks&&!landmarks?.toes?{part:'hand'}:{}),...ridges})))
     const lines=creases===false?null:keep(as(()=>addCreases(mesh,{whorl:own,include,seed,...(skin?{knuckles:false}:{}),...creases})))
     // A skin texture has its own palm color already, and its own veins and red knuckles.
     const painted=!!mesh.material.map
+    if(painted&&tone!==false&&!asked(tone))notes.push('Palm color left off: the material has a color texture, which usually has pale palms already. tone: true puts it on anyway.')
     const shade=tone===false||(painted&&!asked(tone))?null:keep(as(()=>addTone(mesh,{whorl:own,seed,...(color!=null?{color}:{}),...(palm!=null?{palm}:{}),...(tone===true?{}:tone)})))
     // Skin never stops the rest: where it cannot be laid it says why, in skin.skipped.
     const fine=skin?await as(()=>addSkin(mesh,{whorl:own,...(cut?{fade:25}:{}),seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin})):null
     if(fine)keep(fine)
     if(drawn)keep(drawn.after())
-    return {side,mesh,ridges:own,creases:lines,tone:shade,skin:fine,dispose(){off();undo()}}
+    keep(guard(mesh.material,host,hand))
+    const which=landmarks?null:rigWhich(mesh,side)
+    return Object.assign(hand,{ridges:own,creases:lines,tone:shade,skin:fine,...spots(mesh,own,which??fingersOf(own)),dispose(){off();undo()}})
   }catch(e){off();throw e}
 }
+// Which fingers these are, thumb 0 to little 4.
+const rigWhich=(mesh,side)=>{try{return mesh.isSkinnedMesh?rigLandmarks(mesh,side).which:null}catch{return null}}
+const fingersOf=r=>{const n=r.hand.landmarks.fingers.length;return n===4?[0,1,2,4]:n===3?[0,1,4]:[0,1,2,3,4,5,6,7].slice(0,n)}
 // The other layers take a smaller number than a print has room for.
 const fold=n=>10000+(Math.imul(n>>>0,2654435761)^Math.imul(n/4294967296,2246822519))%500000+500000
 // Kept, because lifting the hands out changes the shape it is worked out from.

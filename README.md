@@ -23,7 +23,7 @@ import {addWhorl, printFor} from 'whorl-three'
 const whorl = await addWhorl(character)   // a loaded, rigged character
 ```
 
-That finds both hands by their bone names, even when the whole body is one
+That finds both hands by their bones, even when the whole body is one
 mesh. Each character gets prints of its own, the same ones every time it loads.
 `whorl.dispose()` puts everything back.
 
@@ -39,21 +39,24 @@ await addWhorl(character, {print: 'W-7K3FQ2M9'})    // a person, by ID (whorl.pr
 await addWhorl(character, {print: printFor('ana')}) // or by name: a player, an extra in a crowd
 await addWhorl(character, {side: 'right'})          // one hand
 await addWhorl(character, {style: 'stylized'})      // bolder, simpler, for drawn characters
-await addWhorl(character, {skin: {age: .8, freckles: .3}})
-await addWhorl(character, {tone: false})            // leave a layer out
+await addWhorl(character, {age: 78, skin: {freckles: .3}}) // in years: skin, ridges and folds together
+await addWhorl(character, {ridges: false})          // leave a layer out: here, palm lines and no prints
 await addWhorl(character, {ridges: {resolution: 2}}) // close-ups
 whorl.growth = t                                     // 0 bare to 1 whole, to show them grow
 whorl.update()                                       // after posing: folds deepen as the hand closes
-whorl.hands[0].skin.age = .6                         // most skin settings change at once
+whorl.hands[0].skin.dryness = .6                     // most skin settings change at once
+whorl.hands[0].aim(camera, 'index')                  // look straight at a fingertip, or 'palm', or 'back'
+whorl.notes                                          // anything left out, and why
 ```
 
 A mesh with no bones works too, given six points:
 
 ```js
-await addWhorl(handMesh, {side: 'left', landmarks: {
+await addWhorl(handMesh, {landmarks: {
   wrist: [x, y, z],
   tips: [thumb, index, middle, ring, little],   // three to eight digits
-  normal: [x, y, z]                             // out of the palm
+  normal: [x, y, z],                            // out of the palm
+  space: 'world'                                // leave out if they are in the mesh's own space
 }})
 ```
 
@@ -62,8 +65,8 @@ await addWhorl(handMesh, {side: 'left', landmarks: {
 On an RTX 3080 Ti at 1080p, all four layers together add about 0.3 ms a frame
 with a whole hand in view and 0.5 ms with a palm filling the screen. It all
 grows once, in workers, in one to three seconds. Whorl reads eight textures of
-its own; if your material leaves no room for them, the skin is left off and the
-console says so.
+its own. If your material leaves no room for them, the skin is left off, or all
+of Whorl, and `whorl.notes` says so.
 
 ## How a print is grown
 
@@ -77,8 +80,9 @@ ends or splits, as on real skin.
 ## Good to know
 
 - Three.js 0.181.2 to 0.188 with `WebGLRenderer`, and a standard, physical or toon material. Toon characters get the stylized look unless you ask for `style: 'real'`. `WebGPURenderer` is not supported.
-- Fingers need bones: three per finger, named the usual way (Mixamo, VRM, Rigify, Epic). Hands with fewer bones need `landmarks`.
-- It is shading. The outline of the hand does not change.
+- Fingers need bones: two or three per finger, a thumb and at least two fingers. Names from Mixamo, VRM, Rigify, Epic, Unity, 3ds Max Biped, Source, Daz, Character Creator, MakeHuman, SMPL-X and WebXR are read (most of these were tried by renaming the bones of one character). Without bones, use `landmarks`.
+- What an age looks like is set by eye, not measured.
+- It is shading. The outline of the hand does not change, and it does not draw dirt, calluses, hair or nails.
 - Phones have not been tested.
 - Every print is made up. There is no way to load a real one, and please don't use Whorl to pass for someone or to get past a scanner.
 - A new version can change what an ID looks like. Fix the version if a character's prints must stay the same.

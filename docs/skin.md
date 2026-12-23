@@ -1,5 +1,7 @@
 # Skin
 
+> This page is about one layer on its own, `addSkin`. With `addWhorl`, which most people want, its settings go under `skin: {}` and its handle is `whorl.hands[i].skin`. Start with [AGENTS.md](../AGENTS.md).
+
 Pores and fine lines on the back of the hand and up the wrist, folds over the
 finger joints, uneven shine, and the marks that make one person's skin unlike
 another's. `addWhorl` lays it last. On its own:
@@ -34,6 +36,10 @@ Each can be given to `addSkin` or changed at any time on what it returns:
 | `veins` | 0 to 1 | .3 | Color of the veins. Their shape is the mesh's business |
 | `redness` | 0 to 1 | .5 | Over the knuckles, and in faint patches |
 | `patches` | 0 to 1 | 0 | Skin without pigment, as in vitiligo |
+
+For an age in years use `addWhorl(character, {age: 78})`: 8 is about .06 here,
+25 is .35, 50 is .62 and 80 is .95, with fewer age spots than `spots` gives when
+it follows `age`.
 
 `age` also sets how close the lines lie, and that part is fixed when the skin
 is bound. Everything else follows at once, with no new shader. The seed varies

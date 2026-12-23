@@ -1,5 +1,7 @@
 # Creases
 
+> This page is about one layer on its own, `addCreases`. With `addWhorl`, which most people want, its settings go under `creases: {}` and its handle is `whorl.hands[i].creases`. Start with [AGENTS.md](../AGENTS.md).
+
 Procedural creases for Three.js hand meshes: the folds of the palm, the creases at every finger joint and across the wrist, and the wrinkles over the knuckles. No texture files. It works on a hand by itself, and together with whorl-three ridges when both are bound to one mesh.
 
 ```

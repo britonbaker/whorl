@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Bone,BoxGeometry,Color,Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,ShaderLib,Vector3} from 'three'
+import {addWhorl} from '../src/index.js'
+import {readRig} from '../src/ridges/rig.js'
+import {forAge} from '../src/options.js'
+import {prepare} from '../src/ridges/pack.js'
+import {growNet} from '../src/skin/net.js'
+import {layChart} from '../src/skin/chart.js'
+import {landmarks,sheet} from './ridges/fixture.mjs'
+let net
+function workers(t){
+  const old=globalThis.Worker,warn=console.warn,log=[]
+  t.after(()=>{globalThis.Worker=old;console.warn=warn});console.warn=m=>log.push(m)
+  globalThis.Worker=class{
+    postMessage(d){queueMicrotask(()=>this.onmessage({data:d.net!==undefined?{...(net??=growNet(1,256))}:d.skin?layChart(d.skin,d.hand,{seed:d.seed,age:d.age}):prepare(d)}))}
+    terminate(){}
+  }
+  return log
+}
+const hand=(m=new MeshStandardMaterial({color:'#a56a49'}))=>new Mesh(sheet(),m),where={unitsPerMM:1,landmarks,print:'W-0421'}
+const says=(options,text)=>assert.rejects(addWhorl(hand(),{...where,...options}),e=>{assert.match(e.message,text);return true})
+
+test('a setting in the wrong place says where it goes',async()=>{
+  await says({freckles:.4},/skin: \{freckles\}/);await says({ridgeSpacing:1.2},/ridges: \{ridgeSpacing\}/);await says({colour:'red'},/mean color\?/)
+  await says({skin:{wrinkles:1}},/age/);await says({skin:{frekles:1}},/skin: \{freckles\}/);await says({creases:{strength:1}},/creases: \{depth\}/);await says({ridges:5},/ridges is an object/)
+  await says({age:.8},/years/);await says({skin:{age:78}},/pass age: 78/);await says({color:'skin'},/not a color/);await says({side:'Right'},/'left' or 'right'/)
+})
+test('what is not a character says so',async()=>{
+  for(const [x,text] of [[null,/not null/],[undefined,/not undefined/],[Promise.resolve(),/await it/],[new Group(),/no meshes/],[new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial(),2),/InstancedMesh/]])await assert.rejects(addWhorl(x),text)
+})
+test('landmarks say which hand it is, and are checked against the mesh',async t=>{
+  workers(t);const w=await addWhorl(hand(),{...where,creases:false,skin:false});assert.equal(w.hands[0].side,'left');w.dispose()
+  await says({side:'right'},/left hand, but side is 'right'/)
+  await says({landmarks:{...landmarks,normal:[0,1,0]}},/straight out of the palm/)
+  await says({landmarks:{...landmarks,wrist:[0,0,0],tips:landmarks.tips.map(p=>p.map(v=>v*9))}},/not on the mesh/)
+  // The same points in the scene, on a mesh that has been moved, turned and shrunk.
+  const mesh=hand();mesh.position.set(4,5,6);mesh.rotation.set(.3,.5,.7);mesh.scale.setScalar(.01);mesh.updateMatrixWorld(true)
+  const at=p=>new Vector3(...p).applyMatrix4(mesh.matrixWorld),far=await addWhorl(mesh,{...where,creases:false,skin:false,landmarks:{space:'world',wrist:at(landmarks.wrist),tips:landmarks.tips.map(at),normal:new Vector3(...landmarks.normal).transformDirection(mesh.matrixWorld)}})
+  assert.equal(far.hands[0].side,'left');assert(new Vector3(...far.hands[0].ridges.hand.landmarks.fingers[2].at(-1)).distanceTo(new Vector3(...landmarks.tips[2]))<1e-3);far.dispose()
+})
+test('hands that share a geometry and material each get their own, and give them back',async t=>{
+  workers(t);const a=hand(),b=new Mesh(a.geometry,a.material),g=a.geometry,m=a.material,mark=()=>{};m.onBeforeCompile=mark
+  const [x,y]=await Promise.all([addWhorl(a,{...where,print:'W-0001'}),addWhorl(b,{...where,print:'W-0002'})])
+  assert.equal(a.geometry,g);assert.notEqual(b.geometry,g);assert.notEqual(b.material,m);assert.notDeepEqual([x.print],[y.print])
+  y.dispose();assert.equal(b.geometry,g);assert.equal(b.material,m);assert(g.hasAttribute('ridgeChart'))
+  x.dispose();assert(!g.hasAttribute('ridgeChart'));assert.equal(m.onBeforeCompile,mark)
+  const again=await addWhorl(a,where);await assert.rejects(addWhorl(a,where),/already has Whorl/);again.dispose()
+})
+test('a material with no room left for textures keeps its own look',async t=>{
+  const log=workers(t),mesh=hand(),w=await addWhorl(mesh,where),h=w.hands[0]
+  const draw=maxTextures=>{const s={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};mesh.material.onBeforeCompile(s,{capabilities:{maxTextures,maxVaryings:30}});return s.fragmentShader}
+  assert.match(draw(16),/ridgeAtlas/);assert.deepEqual(w.notes,[])
+  assert.equal(draw(6),ShaderLib.physical.fragmentShader);assert.match(h.skipped,/left the left hand as it was/);assert(w.notes.length>0&&log.length>0);w.dispose()
+})
+test('no prints leaves the palm lines, and age changes every layer',async t=>{
+  workers(t);const none=await addWhorl(hand(),{...where,ridges:false}),h=none.hands[0];assert.equal(h.ridges.height,0);assert(h.creases.layer);none.growth=.5;assert.equal(h.ridges.height,0);none.dispose()
+  const old=await addWhorl(hand(),{...where,age:80,skin:{dryness:.9}}),child=await addWhorl(hand(),{...where,age:6}),o=old.hands[0],c=child.hands[0]
+  assert(o.skin.age>.9&&o.skin.dryness===.9&&o.ridges.height<1);assert(c.skin.age<.1&&/-s07/.test(c.ridges.print));old.dispose();child.dispose()
+  let last=-1;for(let y=1;y<=110;y++){const a=forAge(y).skin.age;assert(a>=last&&a<=1);last=a}
+})
+test('at and aim find the pads, the palm and the back',async t=>{
+  workers(t);const mesh=hand();mesh.position.set(1,2,3);mesh.scale.setScalar(.001);const w=await addWhorl(mesh,{...where,creases:false,skin:false}),h=w.hands[0]
+  for(const [i,n] of ['thumb','index','middle','ring','little'].entries()){
+    const a=h.at(n),tip=new Vector3(...landmarks.tips[i]).multiplyScalar(.001).add(mesh.position);assert(a.position.distanceTo(tip)<.02,n);assert(a.normal.z>.99);assert(Math.abs(a.mm-.001)<1e-6)
+  }
+  const cam=new PerspectiveCamera(30,1,.1,10),a=h.aim(cam,'index');cam.updateMatrixWorld();const seen=a.position.clone().project(cam);assert(Math.hypot(seen.x,seen.y)<1e-6&&seen.z>-1&&seen.z<1)
+  assert.throws(()=>h.at('toe'),/Expected 'thumb'/);w.dispose()
+})
+// One hand and its forearm, with fingers named by `name(finger, joint)`.
+function rig(hand,name,{fingers=5,joints=3,side=x=>x,other}={}){
+  const bone=(n,p)=>{const b=new Bone();b.name=n;p?.add(b);return b},body=bone('hips'),arm=bone(side('forearm'),body),wrist=bone(hand,arm)
+  for(let f=0;f<fingers;f++){let up=wrist;for(let j=0;j<joints;j++)up=bone(name(f,j),up)}
+  if(other)bone(other,body)
+  const bones=[];body.traverse(b=>bones.push(b));return {bones}
+}
+const F=['thumb','index','middle','ring','pinky'],C=['Thumb','Index','Mid','Ring','Pinky']
+test('fingers are read from the rigs people have',()=>{
+  const rigs={
+    biped:['right',rig('Bip001_R_Hand',(f,j)=>`Bip001_R_Finger${f}${j||''}`,{other:'Bip001_L_Hand'})],
+    source:['left',rig('ValveBiped.Bip01_L_Hand',(f,j)=>`ValveBiped.Bip01_L_Finger${f}${j||''}`)],
+    makehuman:['left',rig('wristL',(f,j)=>`finger${f+1}-${j+1}L`)],
+    character_creator:['right',rig('CC_Base_R_Hand',(f,j)=>`CC_Base_R_${C[f]}${j+1}`)],
+    daz:['left',rig('lHand',(f,j)=>`l${C[f]}${j+1}`)],
+    maya:['right',rig('R_wrist_jnt',(f,j)=>`R_${F[f]}_0${j+1}_jnt`)],
+    smplx:['left',rig('left_wrist',(f,j)=>`left_${F[f]}${j+1}`)],
+    numbered:['right',rig('mixamorigRightHand_028',(f,j)=>`mixamorigRightHand${f===2?'Middle':C[f]}${j+1}_0${30+4*f+j}`)],
+    webxr:['left',rig('left_wrist',(f,j)=>`left_${F[f]}${f?'-finger':''}-${['metacarpal','phalanx-proximal','phalanx-intermediate','phalanx-distal','tip'][j]}`,{joints:5})]
+  }
+  for(const [name,[side,skeleton]] of Object.entries(rigs)){
+    const r=readRig(skeleton,side);assert(r,name);assert.equal(r.chains.length,5,name);assert(r.chains.every(c=>c.length===3),name);assert.equal(r.which.join(),'0,1,2,3,4');assert.match(r.hand.name,/hand|wrist/i,name)
+    if(name==='webxr')assert.match(r.chains[1][0].name,/proximal/)
+    if(name!=='biped')assert.equal(readRig(skeleton,side==='left'?'right':'left'),null,name)
+  }
+  const cartoon=readRig(rig('Hand_L',(f,j)=>`${C[f]}${j+1}_L`,{fingers:4,joints:2}),'left');assert.equal(cartoon.chains.length,4);assert.deepEqual(cartoon.which,[0,1,2,3])
+  assert.equal(readRig(rig('foot_l',(f,j)=>`toe_${F[f]}_${j}_l`),'left'),null);assert.equal(readRig(rig('Hand_L',(f,j)=>`bone_${f}_${j}`),'left'),null)
+})

@@ -20,37 +20,99 @@ npm install whorl-three
 import {addWhorl} from 'whorl-three'
 
 const whorl = await addWhorl(gltf.scene)
+console.log(whorl.print, whorl.notes)   // notes: plain sentences about anything left out, and why
 ```
 
-It finds both hands by bone name (Mixamo, VRM, Rigify, Epic), works out the
-units, and lifts each hand out of a one-mesh body into its own skinned mesh on
-the same skeleton. Animations keep working. It takes one to three seconds, in a
-worker, so do not block the first frame on it.
+It finds both hands by their bones, works out the units, and lifts each hand
+out of a one-mesh body into its own skinned mesh on the same skeleton.
+Animations keep working. The promise resolves when the hands are ready, after
+one to three seconds in workers, so do not hold the first frame for it.
 
-- If it says no hands were found or a joint is missing, the rig has other names or too few finger bones. Pass the hand mesh alone with points in its own rest space: `addWhorl(handMesh, {side: 'right', landmarks: {wrist, tips: [thumb, index, middle, ring, little], normal}})`. `normal` points out of the palm.
-- If prints land on the back of the hand, `side` or `normal` is wrong.
-- Each character gets its own prints, the same on every load; `whorl.print` is its ID. Copies of one model share them, so in a crowd name each one: `{print: printFor('player-42')}`, with `printFor` imported from `whorl-three`.
+A wrong or misplaced option is an error that says what to write instead. Read
+the message before you change anything else.
 
-## 4. When the pose changes (optional)
+**No bones?** Pass the hand mesh and points on it. Leave `side` out: it is
+worked out from the points.
+
+```js
+await addWhorl(handMesh, {landmarks: {
+  space: 'world',                                // points as they are in the scene; leave out for the mesh's own space
+  wrist: [x, y, z],                              // middle of the wrist
+  tips: [thumb, index, middle, ring, little],    // fingertips, in this order
+  normal: [x, y, z]                              // straight out of the palm
+}})
+```
+
+To find the points, look at a picture of the model from the palm side. An arm
+on the same mesh is fine. `unitsPerMM` is only for a hand that is not life
+size in meters: mesh units in one millimeter, so 0.1 for centimeters.
+
+## 4. Whose hands
+
+```js
+await addWhorl(character, {age: 78, skin: {dryness: .8, freckles: .2}})  // an old gardener
+await addWhorl(character, {age: 8})                                      // a child
+await addWhorl(character, {print: printFor('player-42')})                // prints of their own, the same on every load
+```
+
+`age` is in years and sets the skin, the ridges and the folds together.
+Anything you give a layer wins over it. Clones of one model share a print
+unless each has a `name` or a `print`. Whorl does not change the shape of the
+hand, and does not draw dirt, calluses, hair or nails.
+
+## 5. When the pose changes (optional)
 
 ```js
 whorl.update(deltaSeconds)   // folds deepen as the hand closes
 ```
 
-## 5. Check your work
+## 6. Check your work
 
-Render a fingertip close enough to fill the view, with a light from the side.
-Ridges should be about half a millimeter apart and follow the finger. They fade
-out on purpose when a pixel covers more than one, so from across a room you
-will see the creases and the palm color, not the ridges.
+Let Whorl place the camera. Do not work out finger positions from bones.
 
-## Options people ask for
+```js
+const hand = whorl.hands.find(h => h.side === 'right')
+hand.aim(camera, 'index')                 // straight at the pad of the index finger, 24 mm across the view
+hand.aim(camera, 'palm')                  // the whole hand; 'back' for the other side
+hand.aim(camera, 'back', {width: 60})     // 60 mm of skin across the view
+hand.at('index')                          // {position, normal, up, mm} in the scene, as posed now
+```
 
-- Close-ups: `{ridges: {resolution: 2}}`. Four times the texture memory.
-- Cartoon or low-detail character: `{style: 'stylized'}`. Fewer, bolder ridges, main folds only and drawn a little darker, no pores. The default for `MeshToonMaterial`.
-- Skin: `{skin: {age, dryness, shine, pores, freckles, veins, redness, patches}}`, each 0 to 1, and `depth` 0 to 2. Change later on `whorl.hands[i].skin`. If a hand could not take skin, `skin.skipped` says why and the other layers stay.
-- Leave a layer out: `{creases: false}`, `{skin: false}` or `{tone: false}`.
-- Palm color of your own: `{palm: '#b98a72'}`. Color is skipped when the material has a texture; `{tone: true}` forces it.
-- Patterns by finger, thumb first: `{ridges: {patterns: ['whorl','loop','arch','reverse','loop']}}`.
-- Show them growing: set `whorl.growth` from 0 to 1 over a few seconds.
-- Remove: `whorl.dispose()`.
+Names: `thumb`, `index`, `middle`, `ring`, `little`, `palm`, `back`. Call it
+every frame to follow a moving hand, and turn off anything else that moves the
+camera, such as OrbitControls. In a fist the pads face the palm, so open the
+hand first.
+
+Put a light off to one side: `light.position.copy(a.position).addScaledVector(a.normal, 300 * a.mm).addScaledVector(a.up, 300 * a.mm)`,
+where `a` is what `aim` returned. Then check:
+
+- On `index`, about 50 ridges from top to bottom of the view, curving around a loop, whorl or arch. More on a child, about 30 on `stylized`.
+- On `palm`, palm lines and a fold at each finger joint. Ridges are too fine to see from here, and fade out on purpose.
+- `whorl.notes` is empty, or says something you meant.
+
+## Options
+
+| Option | |
+| --- | --- |
+| `age` | years, 1 to 120 |
+| `print` | an ID like `'W-7K3FQ2M9'`, a whole number, or `printFor(name)` |
+| `style` | `'real'`, or `'stylized'` for fewer, bolder ridges and no pores. Stylized is the default on `MeshToonMaterial` |
+| `side` | `'left'` or `'right'`, for one hand only |
+| `color`, `palm` | color of the back of the hand, and of the palm |
+| `landmarks`, `unitsPerMM`, `include` | for a mesh without bones. `include: i => boolean` limits Whorl to some vertices |
+| `skin` | `{age, dryness, shine, pores, freckles, spots, veins, redness, patches}`, each 0 to 1, and `depth` 0 to 2 |
+| `ridges` | `{height}` 0 to 1.5, `{ridgeSpacing}` .7 to 2.5, `{patterns: ['whorl','loop','arch','reverse','loop']}` thumb first, `{resolution: 2}` for close-ups |
+| `creases` | `{depth}`, `{fine}`, each 0 to 2. The usual depth is .19 |
+| `tone` | palm color: `{contrast}` 0 to 2. Left off when the material has a color texture; `true` puts it on anyway |
+
+- Leave a layer out with `false`. `{ridges: false}` is a hand with palm lines and no prints.
+- Skin and ridge height can change later: `hand.skin.age = .8` (0 to 1 here, not years), `hand.ridges.height = .5`.
+- Show it growing: set `whorl.growth` from 0 to 1 over a few seconds.
+- Remove: `whorl.dispose()`. It puts back the mesh, material and geometry you had.
+
+## If it does not work
+
+- **No hands found:** the message lists the bone names it saw. Use `landmarks`.
+- **A layer is missing:** read `whorl.notes`, after the first frame has been drawn. A material with many texture maps can leave a graphics card no room.
+- **Prints on the back of the hand:** `normal` points the wrong way.
+- **GLTFLoader changes bone names:** `mixamorig:RightHand` becomes `mixamorigRightHand`. Whorl reads either.

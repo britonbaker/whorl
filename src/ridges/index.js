@@ -137,7 +137,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       float worn=whorlWorn(folded,cover,uneven);
       slope=(texel.ba*255.-128.)/127.;
       slope*=abs(slope)*.11;
-      float stand=ours*whorlStand(worn,texel.r)*patchy*mix(.6,1.,smoothstep(.36,.6,row))*fadeD;
+      float stand=ours*whorlStand(worn,texel.r)*patchy*mix(.6,1.,smoothstep(.36,.6,row))*fadeD*ridgeTall;
       slope*=stand;
       crest+=(texel.r-.5)*min(1.,stand);
       climb+=vec2(dot(slope,sxD),dot(slope,syD));
@@ -187,7 +187,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       float high=chart.y*100.-10.;
       float low=1.-smoothstep(ridgeTaper.y,ridgeTaper.x,high+24.*(mottling+.25*vessels));
       sharp*=1.-low*(1.-clamp(ridgeTaper.z+.3*smoothstep(-.45,.55,mottling+.3*vessels),0.,1.));
-      sharp*=patchy*mix(1.,.6,smoothstep(ridgeDigits.x,ridgeDigits.y,high));
+      sharp*=ridgeTall*patchy*mix(1.,.6,smoothstep(ridgeDigits.x,ridgeDigits.y,high));
       crest+=(r.x-.5)*min(1.,sharp);
       vec2 lean=ridgePalmHeight*sharp*r.yz*k;
       // Another layer's relief, which is not ours to wear down.
@@ -256,7 +256,7 @@ uniform highp sampler2D ridgeEndAt,ridgeEnds;
 // light, while the gloss on top still follows every ridge. whorlDiffuse
 // swaps the direct diffuse light for one lit by the normal with part of
 // the ridges taken back out, per channel. Relief from other layers stays.
-uniform float ridgeScatter,ridgeThick;
+uniform float ridgeScatter,ridgeThick,ridgeTall;
 #define WHORL_RIDGE_DELTA 1
 vec3 whorlRidgeDelta;
 vec3 whorlDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
@@ -397,14 +397,17 @@ async function inWorker(job){
 // side are solved from the mesh itself: pass whorl-solve's solve function
 // as `solve`, or have the package where a bare import can find it.
 export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
-  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=1,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow}={}){
+  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=1,height:stand=1,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow}={}){
   const {geometry:g,material:m}=mesh
   // A print ID fills in whatever was not given outright.
   const named=print==null?{}:parsePrint(print)
   patterns??=named.patterns;ridgeSpacing??=named.ridgeSpacing??1;printSeed??=named.printSeed??0
   if(!g?.attributes.position||!m?.isMeshStandardMaterial||g.hasAttribute('ridgeChart')||g.hasAttribute('ridgeCoverage')||
-    side!=null&&!['left','right'].includes(side)||![1,2].includes(resolution)||!Number.isFinite(finish)||finish<0||finish>1||!Number.isFinite(smooth)||smooth<0||smooth>1||!Number.isFinite(scatter)||scatter<0||scatter>1||!(thickness>=0&&thickness<=2))
+    side!=null&&!['left','right'].includes(side)||![1,2].includes(resolution)||!Number.isFinite(finish)||finish<0||finish>1||!Number.isFinite(smooth)||smooth<0||smooth>1||!Number.isFinite(scatter)||scatter<0||scatter>1)
     throw Error('Use an unbound Three.js mesh, Standard or Physical material and valid settings')
+  if(!(thickness>=0&&thickness<=2))throw RangeError('thickness must be 0 to 2')
+  if(!(stand>=0&&stand<=1.5))throw RangeError('height must be 0 to 1.5')
+  const tall={value:stand}
   readLayer(palmLayer,8)
   if(!g.attributes.normal)g.computeVertexNormals()
   let marks=null,solved=null
@@ -487,7 +490,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     Object.assign(shader.uniforms,{ridgeAtlas:{value:atlas},ridgeCells:{value:cells},ridgePalm:{value:palmMap},ridgeEndAt:{value:endAt},ridgeEnds:{value:ends},
-      ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgeThick:{value:thickness},ridgePalmBox:{value:new Vector3(...palm.box)},
+      ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgeThick:{value:thickness},ridgeTall:tall,ridgePalmBox:{value:new Vector3(...palm.box)},
       ridgeRest:{value:easy?new Vector4(easy.at[0],easy.at[1],1/easy.size[0],1/easy.size[1]):new Vector4(0,0,1,1)},ridgeEase:{value:easy?easy.ease:0},
       ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth,ridgePalmX:{value:palmX},ridgePalmY:{value:palmY},
       ridgeDigits:{value:new Vector2(...PARTS[part].region.digits.slice(1))}})
@@ -535,5 +538,8 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
     // frame to show them rising; nothing is rebuilt.
     get growth(){return growth.value},
     set growth(v){if(!(v>=0&&v<=1))throw RangeError('growth must be between zero and one');growth.value=v},
+    // How far the ridges stand out: 0 leaves none, and the palm lines stay.
+    get height(){return tall.value},
+    set height(v){if(!(v>=0&&v<=1.5))throw RangeError('height must be 0 to 1.5');tall.value=v},
     print:printId({printSeed,ridgeSpacing,patterns}),info,hand,palm:{size:palmTile(width).tile,x:[-50,50],y:[-10,90]},setPalmLayer,dispose}
 }

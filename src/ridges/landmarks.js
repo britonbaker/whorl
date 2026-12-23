@@ -1,4 +1,5 @@
 import {Box3,Matrix4,Vector3} from 'three'
+import {rigJoints} from './rig.js'
 
 const point=p=>p?.isVector3?p.clone():new Vector3(...p)
 const normalFor=(wrist,tips,side)=>tips[2].clone().sub(wrist)
@@ -33,6 +34,14 @@ export function fromTips({wrist,tips,normal,secondThumb=false},side='right'){
 // its points are stored in, so the pose it is in now does not matter and
 // neither does the scale the file gave its skeleton.
 export function rigLandmarks(mesh,side){
+  try{return usualRig(mesh,side)}catch(e){
+    // Other names, a finger short, or two bones to a finger.
+    const read=mesh.isSkinnedMesh?rigJoints(mesh,side):null;if(!read)throw e
+    const base=read.fingers.map(f=>f[0]),last=base.length-1
+    return {...read,normal:normalFor(read.wrist,[base[0],base[1],base[Math.min(2,last)],null,base[last]],side)}
+  }
+}
+function usualRig(mesh,side){
   mesh.updateWorldMatrix(true,true)
   const tag=side[0],bones=mesh.skeleton.bones
   const plain=b=>(b.name??'').toLowerCase().replace(/[^a-z0-9]/g,'')
