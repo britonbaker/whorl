@@ -61,7 +61,7 @@ export function forAge(years){
   const old=run([[35,0],[60,.45],[80,1]],years)
   return {
     skin:{age:run([[2,0],[12,.1],[25,.35],[50,.62],[80,.95],[95,1]],years),spots:run([[45,0],[65,.12],[80,.25],[95,.4]],years)},
-    ridges:{ridgeSpacing:Math.round(100*run([[5,.7],[16,1]],years))/100,height:1-.3*old},
+    ridges:{ridgeSpacing:Math.round(100*run([[5,.7],[16,1]],years))/100,height:1.25*(1-.3*old)},
     creases:{depth:1+.5*old}
   }
 }

@@ -22,5 +22,5 @@ test('a ridge is drawn darker than its furrow, blue most, and the strength is ch
   const {readFileSync}=await import('node:fs'),s=readFileSync(new URL('../../src/ridges/index.js',import.meta.url),'utf8'),[r,g,b]=/onto\*onto\*vec3\(([^)]+)\)\*\(crest-\.5\)/.exec(s)[1].split(',').map(Number)
   assert(r>0&&g>r&&b>g)
   const {addRidges}=await import('../../src/ridges/index.js'),{Mesh,MeshStandardMaterial}=await import('three')
-  await assert.rejects(addRidges(new Mesh(sheet(),new MeshStandardMaterial()),{unitsPerMM:1,landmarks,thickness:3}),/thickness must be/)
+  await assert.rejects(addRidges(new Mesh(sheet(),new MeshStandardMaterial()),{unitsPerMM:1,landmarks,thickness:4}),/thickness must be/)
 })

@@ -49,9 +49,22 @@ export const PARTS={
     // starts, how far the pad stands out, and how wide it is.
     tip:{roll:[.265,.254,.135,-.18,-.24],cap:[6.65,6.46,6.49,6.45,6.32],end:[1.24,1.09,1.12,1.17,1.18],
       h:[.74,.66,.64,.68,.62],width:[1.16,1.083,1.094,1.067,1.065]},
-    // Ridge spacing in mm on each digit, left hand then right, and on the pad.
-    pitch:[.466,.44,.451,.424,.406,.457,.445,.437,.432,.411],
+    // Ridge spacing in mm at the core of each fingertip, left hand then
+    // right, and on the pad. Ridges are not one width all over a hand. They
+    // are closest at the fingertips, widest along the lower fingers, and
+    // closer again on the palm. The skin of a fingertip is nearly full size
+    // early, while a growing finger mostly gets longer and its ridges
+    // spread. The sizes are a near adult's, after Kralik and others 2022,
+    // 29 areas of 90 hands, doi.org/10.26720/anthro.22.09.26.1.
+    pitch:[.425,.4,.395,.382,.38,.42,.402,.39,.385,.383],
     padPitch:.52,
+    // How much wider they run than at the core, `t` mm up from a digit's
+    // last joint: less toward the nail, more toward the joint and past it.
+    along:(t,{len,end,shaft})=>.95+.05*ramp(end,.6*len,t)+.24*ramp(.6*len,.05*len,t)+.18*ramp(.05*len,-.4*shaft,t),
+    // The same across the pad, against `padPitch`: at chart point (u, v),
+    // and on the lower segments of the digits.
+    across:(u,v)=>.93+.11*Math.exp(-(((u+25)/24)**2+((v-35)/30)**2))+.06*Math.exp(-(((u-30)/19)**2+((v-25)/33)**2))+.03*ramp(46,79,v),
+    segments:1.08,
     // How often each digit shows a [whorl, arch, reverse loop] when the
     // seed chooses; the rest are plain loops. Rough odds from people:
     // whorls mostly on the thumb and ring finger, arches and reverse loops

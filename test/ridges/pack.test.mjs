@@ -62,7 +62,7 @@ test('maps are deterministic and differ between hands',()=>{
   assert.deepEqual(right.info.map(i=>i.family),['loop','loop','whorl','arch','loop'])
   assert.deepEqual(right.info.map(i=>i.signature),SNAPSHOT)
 })
-const SNAPSHOT=['f8d52184','e886c5cb','5fcdd7a8','b51ec5f2','cbac2c92']
+const SNAPSHOT=['39e209ac','d29e6ae6','391aa705','cc8122be','40b4e2b3']
 
 test('every digit carries ridge slopes at the expected pitch',()=>{
   const tile=right.width/3,th=tile*8/7
@@ -76,7 +76,8 @@ test('every digit carries ridge slopes at the expected pitch',()=>{
     }
     assert(up>200&&down>200)
   }
-  for(const {median,pitch} of right.info)assert(Math.abs(median/pitch-1)<.12)
+  // `pitch` is at the core. Below it, down the finger, the ridges widen.
+  for(const {p10,median,p90,pitch} of right.info)assert(median/pitch>1&&median/pitch<1.2&&p10<pitch&&p90>1.2*pitch)
 })
 
 test('ridge endings taper instead of leaving a step at a grid cell edge',()=>{

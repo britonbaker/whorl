@@ -97,8 +97,8 @@ vertices belong to it.
 | `finish` | `0.85` | 0 to 1. How much the skin's roughness and tone vary. |
 | `smooth` | `1` | 0 to 1. How far the material's own normal-map detail is flattened under the prints. See below. |
 | `scatter` | `0.6` | 0 to 1. How far light under the skin softens the ridges in the diffuse light. See [Light through the ridges](#light-through-the-ridges). |
-| `height` | `1` | 0 to 1.5. How far the ridges stand out: 0 leaves none, .6 is worn. Can be changed later on the handle. |
-| `thickness` | `1` | 0 to 2. A ridge is thicker skin, so seen straight on it is a little darker and warmer than the furrow beside it. 0 turns that off. |
+| `height` | `1.25` | 0 to 1.5. How far the ridges stand out: 0 leaves none, .6 is worn. Can be changed later on the handle. |
+| `thickness` | `2` | 0 to 3. A ridge is thicker skin, so seen straight on it is a little darker and warmer than the furrow beside it. 0 turns that off. |
 | `flow` | none | `{ends, wander}`, each 0 to 2, 1 as usual: how many ridges start or stop on a fingertip, and how much they stray. Not kept in the print ID, and seed 0 ignores it. |
 | `landmarks`, `include` | | See above. |
 | `part` | automatic | `'hand'` or `'foot'` (experimental). Left out, it comes from the solver, or Whorl reads it from the landmarks. See [Other body parts](#other-body-parts). |
@@ -170,18 +170,23 @@ Only fingertips were tested, not palms.
 How far apart the ridges are is the first thing that makes a print read as
 the right size for its hand. `ridgeSpacing` takes a number or a name:
 
-| Name | Spacing | On an adult index finger | For |
+| Name | Spacing | At the core of an index fingertip | For |
 | --- | --- | --- | --- |
-| `'child'` | 0.72 | about 0.32 mm | A young child. |
-| `'fine'` | 0.9 | about 0.40 mm | Smaller adult hands. |
-| `'average'` | 1 | 0.44 mm | The default. |
-| `'broad'` | 1.1 | about 0.48 mm | Larger adult hands. |
+| `'child'` | 0.72 | about 0.29 mm | A young child. |
+| `'fine'` | 0.9 | about 0.36 mm | Smaller adult hands. |
+| `'average'` | 1 | 0.40 mm | The default. |
+| `'broad'` | 1.1 | about 0.44 mm | Larger adult hands. |
 | `'sized'` | 0.7 to 1.3 | follows the mesh | Scales with the fitted hand or foot, as real ridges do: a hand grows without adding ridges, so they widen with it. |
 
 Each digit and the palm keep their own pitch (a thumb's ridges are wider
-than a little finger's); the spacing scales them all together. The figures
-are rounded from the usual published range of roughly 0.4 to 0.5 mm for
-adults. `SPACINGS` exports the table. Whatever you pass, the print ID
+than a little finger's); the spacing scales them all together.
+
+Ridges are not one width all over a hand, and neither are these. They are
+closest near the nail, a quarter wider at the last joint, widest along the
+lower fingers at about 0.56 mm, and closer again on the palm, around 0.5 mm.
+The map follows [a study of 29 areas on the hands of 90 children and
+teenagers](https://doi.org/10.26720/anthro.22.09.26.1), taken at its oldest
+ages. `SPACINGS` exports the table. Whatever you pass, the print ID
 records the number (`W-0421-s090`).
 
 ### Other body parts

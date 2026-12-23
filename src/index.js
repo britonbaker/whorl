@@ -34,7 +34,7 @@ export {findHands} from './character.js'
 // its own, worked out from its name and shape, so they are the same next time.
 const LOOKS={
   real:{ridges:{},creases:{},skin:{}},
-  stylized:{ridges:{ridgeSpacing:1.7,thickness:1.5,scatter:.35,finish:.5},creases:{fine:0,depth:.32,tone:1},skin:false}
+  stylized:{ridges:{ridgeSpacing:1.9,height:1,thickness:1.5,scatter:.35,finish:.5},creases:{fine:0,depth:.32,tone:1},skin:false}
 }
 export async function addWhorl(object,options={}){
   checkOptions(options);checkColor('color',options.color,Color);checkColor('palm',options.palm,Color)

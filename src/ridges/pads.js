@@ -19,7 +19,7 @@ export function padShape(b,profile){
  const part=partNamed(profile.part)
  const shaft=b.frames.at(-2).length,{cap,end,h,roll,width}=tipShape(d,R,len,pads,part.tip)
  const start=(part.opposed&&!d?.98:.78)*shaft,total=start+end+limit*cap
- return {d,R,len,lean:b.lean??LEAN,...(b.heart?{heart:b.heart}:{}),cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,knuckle:Math.sqrt(profile.anatomy.knuckles)}
+ return {d,R,len,lean:b.lean??LEAN,...(b.heart?{heart:b.heart}:{}),cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,along:part.along,knuckle:Math.sqrt(profile.anatomy.knuckles)}
 }
 export function chartAt(a,i,p,x,z,s,w){
  // x,z are dimensionless local coordinates. Put the cap pole at the
@@ -504,9 +504,10 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
   angle=.5*Math.atan2(w*Math.sin(2*angle)+(1-w)*Math.sin(2*over),w*Math.cos(2*angle)+(1-w)*Math.cos(2*over))+turn
   // Correlated changes in spacing follow the chart, not individual
   // pixels. Integrate before relaxation to keep bifurcations connected.
-  const drift=.041*Math.sin(.53*t+.27*x+id)+.026*Math.sin(.86*x-.32*t+skew)
-    +.014*Math.sin(1.39*t+.75*x+id*2.3)
-  const f=TAU/pitch*(1+drift+(swell?swell(x,t):.021*Math.sin(.7*x+1.12*t)))
+  // Slight ones: ridges side by side on a real finger are close to one width.
+  const drift=.01*Math.sin(.53*t+.27*x+id)+.0065*Math.sin(.86*x-.32*t+skew)
+    +.0035*Math.sin(1.39*t+.75*x+id*2.3)
+  const f=TAU/(pitch*(p.along?.(t,p)??1))*(1+drift+(swell?.25*swell(x,t):.005*Math.sin(.7*x+1.12*t)))
   fx[k]=-Math.sin(angle)*f*u;fy[k]=(Math.cos(angle)*v-Math.sin(angle)*h)*f
   if(!random)seed=(Math.imul(seed,1664525)+1013904223)>>>0
   const noise=random?TAU*random():seed*(TAU/4294967296)
@@ -515,7 +516,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  watch?.('flow',{fx,fy,a,b,dx,dy,shear,W,H})
  const own=was=>random?Math.floor(4294967296*random()):was
  if(random){
-  openSpacing(fx,fy,W,H,.03,.24)
+  openSpacing(fx,fy,W,H,.03,.06)
   scatterRidges(fx,fy,W,H,random,Math.round(vary(.7,1.3)*60*many),[.15*W,.18*H,.85*W,.86*H],3,20,3)
  }else branchPairs(fx,fy,W,H,3482+id,9,9)
  relaxPhase(a,b,fx,fy,W,69,watch&&(n=>watch('relax',{n,a,b,W,H})))
@@ -543,7 +544,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  watch?.('endings',{ends,W,H})
  raster(pixels,W,H,K,cells,(phase,u,t)=>{
   // Vary ridge width without moving its centre or breaking phase.
-  const width=.22*Math.sin(.31*u+.48*t+id)+.116*Math.cos(.74*u-.28*t)
+  const width=.055*Math.sin(.31*u+.48*t+id)+.029*Math.cos(.74*u-.28*t)
   const grain=.104*Math.sin(1.91*u+2.44*t+Math.sin(u*1.15-t))+.064*Math.cos(3.67*u-2.02*t+id)
   return wave[Math.floor((phase+grain+width*Math.sin(phase))*4096/TAU)&4095]
  },ends)
@@ -711,7 +712,7 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
  const random=printSeed?stream(printSeed,hand>0?40:41):null,wander=random&&waves(random,6,.045,.05,.22),swell=random&&waves(random,5,.025,.06,.4),person=random?.94+.12*stream(printSeed,90)():1,leans=shafts.map((_,f)=>random?.6*random()-.3:.15*Math.sin(1.7*f+hand))
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    const k=y*W+x,u=x*step+X0,v=y*step+Y0
-   let angle=shape.flow(u,v,hand)+(wander?wander(u,v):0)
+   let angle=shape.flow(u,v,hand)+(wander?wander(u,v):0),wide=shape.across?.(u,v)??1
    // Above its base crease a finger's ridges run across it, on a slight
    // lean that differs from finger to finger.
    for(let f=0;f<shafts.length;f++){
@@ -729,8 +730,9 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
      const lean=leans[f]+.06*Math.sin(.21*along+f)
      const delta=dir-Math.PI/2+lean-angle
      angle+=w*(delta-Math.PI*Math.round(delta/Math.PI))
+     if(shape.segments)wide+=w*(shape.segments-wide)
    }
-   const freq=TAU*step/ridgeSpacing/(shape.padPitch*person+.02*Math.sin(.18*u+.05*v+hand))*(1+(swell?swell(u,v):0))
+   const freq=TAU*step/ridgeSpacing/(shape.padPitch*wide*person+.012*Math.sin(.18*u+.05*v+hand))*(1+(swell?swell(u,v):0))
    fx[k]=-freq*width*Math.sin(angle);fy[k]=freq*palm*Math.cos(angle)
    seed=random?4294967296*random():(Math.imul(seed,1664525)+1013904223)>>>0
    a[k]=Math.cos(seed*TAU/4294967296);b[k]=Math.sin(seed*TAU/4294967296)

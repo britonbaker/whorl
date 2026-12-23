@@ -31,7 +31,7 @@ test('growth reaches every layer, and leaves the settings alone',async t=>{
 })
 test('stylized is bolder and plainer, and an option given by name wins',async t=>{
   workers(t);const a=await addWhorl(hand(),{...where,style:'stylized'}),b=await addWhorl(hand(),{...where,style:'stylized',skin:{age:.8},ridges:{ridgeSpacing:1}})
-  assert.equal(a.hands[0].skin,null);assert.match(a.hands[0].ridges.print,/-s170/);assert.equal(b.hands[0].skin.age,.8);assert.doesNotMatch(b.hands[0].ridges.print,/-s/)
+  assert.equal(a.hands[0].skin,null);assert.match(a.hands[0].ridges.print,/-s190/);assert.equal(b.hands[0].skin.age,.8);assert.doesNotMatch(b.hands[0].ridges.print,/-s/)
   a.dispose();b.dispose();await assert.rejects(addWhorl(hand(),{...where,style:'cartoon'}),/style must be/)
 })
 test('a hand the skin cannot be laid on keeps the rest, and says why',async t=>{
@@ -43,7 +43,7 @@ test('a bad setting is an error, and leaves the hand as it was',async t=>{
 test('a toon material takes every layer, stylized unless told otherwise',async t=>{
   workers(t);const mesh=hand(new MeshToonMaterial({color:'#a56a49'})),m=mesh.material,hook=m.onBeforeCompile,key=m.customProgramCacheKey()
   const draw=()=>{const s={uniforms:{},vertexShader:ShaderLib.toon.vertexShader,fragmentShader:ShaderLib.toon.fragmentShader};m.onBeforeCompile(s);return s.fragmentShader}
-  const plain=await addWhorl(mesh,where);assert.equal(plain.hands[0].skin,null);assert.match(plain.hands[0].ridges.print,/-s170/)
+  const plain=await addWhorl(mesh,where);assert.equal(plain.hands[0].skin,null);assert.match(plain.hands[0].ridges.print,/-s190/)
   const f=draw(),at=x=>{assert.equal(f.split(x).length,2,x);return f.indexOf(x)}
   // Roughness is declared before the layers change it, and nothing of the standard material is left.
   assert(at('float roughnessFactor=1.;')<at('ridgeGrowth<1.')&&at('ridgeGrowth<1.')<at('#include <lights_toon_fragment>'));assert(!f.includes('<lights_physical_fragment>'));assert(!m.isMeshStandardMaterial)

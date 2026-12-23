@@ -397,7 +397,7 @@ async function inWorker(job){
 // side are solved from the mesh itself: pass whorl-solve's solve function
 // as `solve`, or have the package where a bare import can find it.
 export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
-  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=1,height:stand=1,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow}={}){
+  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=2,height:stand=1.25,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow}={}){
   const {geometry:g,material:m}=mesh
   // A print ID fills in whatever was not given outright.
   const named=print==null?{}:parsePrint(print)
@@ -405,7 +405,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   if(!g?.attributes.position||!m?.isMeshStandardMaterial||g.hasAttribute('ridgeChart')||g.hasAttribute('ridgeCoverage')||
     side!=null&&!['left','right'].includes(side)||![1,2].includes(resolution)||!Number.isFinite(finish)||finish<0||finish>1||!Number.isFinite(smooth)||smooth<0||smooth>1||!Number.isFinite(scatter)||scatter<0||scatter>1)
     throw Error('Use an unbound Three.js mesh, Standard or Physical material and valid settings')
-  if(!(thickness>=0&&thickness<=2))throw RangeError('thickness must be 0 to 2')
+  if(!(thickness>=0&&thickness<=3))throw RangeError('thickness must be 0 to 3')
   if(!(stand>=0&&stand<=1.5))throw RangeError('height must be 0 to 1.5')
   const tall={value:stand}
   readLayer(palmLayer,8)
