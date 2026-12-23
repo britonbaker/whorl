@@ -59,11 +59,11 @@ await addWhorl(handMesh, {side: 'left', landmarks: {
 
 ## What it costs
 
-On an RTX 3080 Ti at 1080p, ridges and creases together add 0.17 ms a frame
-with a whole hand in view and 0.36 ms with a hand filling the screen. Skin adds
-about 0.14 and 0.25 ms more. It all grows once, in workers, in one to three
-seconds. Whorl reads eight textures of its own; if your material leaves no room
-for them, the skin is left off and the console says so.
+On an RTX 3080 Ti at 1080p, all four layers together add about 0.3 ms a frame
+with a whole hand in view and 0.5 ms with a palm filling the screen. It all
+grows once, in workers, in one to three seconds. Whorl reads eight textures of
+its own; if your material leaves no room for them, the skin is left off and the
+console says so.
 
 ## How a print is grown
 
