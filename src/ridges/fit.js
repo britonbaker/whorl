@@ -80,15 +80,20 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       dip,axis,end?dip.distanceTo(end):shape.pad[d]*s)
     const lateral=axis.clone().cross(outward)
     // Fit the cross section instead of assuming a long finger is also wide.
-    const ring=[],q=new Vector3()
+    let ring=[];const near=[],q=new Vector3()
     for(let i=0;i<position.count;i++){
       if(!include(i))continue
       q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
       const z=q.dot(axis)
       if(z<0||z>shaft*.45)continue
       const x=q.dot(lateral),y=q.dot(outward)
-      if(Math.hypot(x,y)<14*R)ring.push([x,y])
+      const far=Math.hypot(x,y);if(far<14*R)ring.push([x,y])
+      if(far<40*R)near.push([x,y,far])
     }
+    // No skin where a person's finger would have it: a drawn character's is
+    // fatter than that. Take the skin nearest its line instead.
+    near.sort((a,b)=>a[2]-b[2]);const first=near[Math.floor(.05*near.length)]?.[2]??0
+    if(near.length>=18&&first>11*R)ring=near.filter(v=>v[2]<1.4*first)
     if(ring.length>=18){
       const extent=j=>{
         const values=ring.map(v=>v[j]).sort((a,b)=>a-b)
@@ -97,8 +102,16 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       }
       const [x,rx]=extent(0),[y,ry]=extent(1)
       if(rx>3&&ry>3){
-        R=clamp((rx+ry)/15.4,.8*R,1.42*R)
-        dip.addScaledVector(lateral,clamp(x,-3,3)).addScaledVector(outward,clamp(y,-3,3))
+        let most=1.42*R,off=3
+        // Thicker than any person's: a drawn character's finger, or a
+        // neighbour caught in the ring. The middle of the finger from nail
+        // to pad holds no neighbour, so it says which.
+        if((rx+ry)/15.4>most){
+          const deep=ring.filter(v=>Math.abs(v[0]-clamp(x,-3,3))<2.5*R).map(v=>v[1]),thick=deep.length>5?(Math.max(...deep)-Math.min(...deep))/2:0
+          most=clamp(thick/7.7,most,3.2*R);off=Math.max(3,3*most/(1.42*R))
+        }
+        R=clamp((rx+ry)/15.4,.8*R,most)
+        dip.addScaledVector(lateral,clamp(x,-off,off)).addScaledVector(outward,clamp(y,-off,off))
       }
     }
     const len=end?Math.max(5,dip.distanceTo(end)-5*R):shape.pad[d]*s
