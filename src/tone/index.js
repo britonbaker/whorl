@@ -160,7 +160,7 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
     return tone
   }
   const prev=m.onBeforeCompile,key=m.customProgramCacheKey
-  const cache=()=>key.call(m)+'/whorl-tone-6'
+  const cache=()=>key.call(m)+'/whorl-tone-7'
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     shader.uniforms.toneGain=gain;shader.uniforms.toneAmount=amount
@@ -170,7 +170,10 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
   float left=vTonePigment.x,deep=toneAmount.x;
   #ifdef WHORL_FOLD
     // Pigment gathers where the palm folds.
-    float fold=whorlFold*whorlFold;
+    // A finger crease clears a strip of ridges much wider than its line, and
+    // evenly. Painted whole it would read as a pen mark, so it takes less.
+    float jointed=smoothstep(0.,.25,whorlValley);
+    float fold=whorlFold*whorlFold*(1.-.6*jointed);
     left+=(1.-min(left,1.))*.26*toneAmount.y*fold;
   #endif
   left=max(left,0.);
@@ -189,7 +192,7 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
   shift+=extra*(1.-smoothstep(.1,.6,deep))*vec3(-.05,-.42,-.36)+toneAmount.z*vTonePigment.y*deep*(1.-min(left,1.))*vec3(0.,.04,.06);
   #ifdef WHORL_FOLD
     // On dark skin the folds of the palm are thin purple brown lines.
-    shift+=toneAmount.y*deep*(1.-min(left,1.))*(smoothstep(.3,.95,whorlFold)*vec3(-.5,-.62,-.5)+sqrt(max(0.,whorlFold))*vec3(-.1,-.16,-.15));
+    shift+=toneAmount.y*deep*(1.-min(left,1.))*(mix(smoothstep(.3,.95,whorlFold),.42*whorlFold*whorlFold*whorlFold,jointed)*vec3(-.5,-.62,-.5)+mix(sqrt(max(0.,whorlFold)),whorlFold,jointed)*vec3(-.1,-.16,-.15));
     // On light skin a fold has no pigment to show. It is a little darker
     // and warmer than the skin beside it, as on photographed palms.
     shift+=toneAmount.y*(1.-smoothstep(.1,.75,deep))*pow(whorlFold,1.5)*vec3(-.02,-.08,-.085);
