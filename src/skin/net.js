@@ -43,7 +43,7 @@ function join(P,L,gap){
   return {edges,triangles}
 }
 
-export const NET={mm:40.96,gap:.84}
+export const NET={mm:40.96,gap:.74}
 export function growNet(seed=0,size=1024){
   const L=NET.mm,rnd=random(seedOf(seed)),out=new Float32Array(size*size*4),px=size/L
   // A line, a little bowed, its depth easing along it.
@@ -54,7 +54,7 @@ export function growNet(seed=0,size=1024){
       const u=(i+.5)/px-x,v=(j+.5)/px-y,t=(u*dx+v*dy)/(d*d),s=Math.min(1,Math.max(0,t)),off=u*nx+v*ny-4*bow*s*(1-s),e=Math.hypot(off,(t-s)*d)/wide
       if(e>soft)continue
       // A fine line in a shallow valley: enough slope beside it that it is no cut, enough flat between that the skin is no pebble.
-      const c=deep*(soft>3?.64*Math.exp(-e*e*1.3)+.36*Math.exp(-e*e/6):Math.exp(-e*e*1.3)),k=4*(((j%size)+size)%size*size+((i%size)+size)%size)+channel
+      const c=deep*(soft>3?.68*Math.exp(-e*e*1.2)+.32*Math.exp(-e*e/7):Math.exp(-e*e*1.3)),k=4*(((j%size)+size)%size*size+((i%size)+size)%size)+channel
       out[k]=Math.max(out[k],c)+.06*Math.min(out[k],c)
     }
   }
@@ -74,8 +74,9 @@ export function growNet(seed=0,size=1024){
   const across=new Set(best.map(b=>b[0])),swell=(x,y)=>.5+.25*Math.sin(6.2832*(x/L*2+Math.sin(6.2832*y/L)*.3))+.25*Math.sin(6.2832*(y/L*3-x/L))
   E.forEach(([a,,dx,dy],e)=>{
     const x=P[2*a],y=P[2*a+1],r=rnd(),bow=(rnd()-.5)*.04
-    if(across.has(e))draw(0,x,y,dx,dy,.22+.55*r+.23*swell(x,y),.062+.022*r,bow)
-    else if(r>.06)draw(1,x,y,dx,dy,.25+.75*r,.05+.02*r,bow)
+    // Some are missing, and none is as deep as the next, or the net would read as rows of bricks.
+    if(across.has(e)){if(r>.03)draw(0,x,y,dx,dy,.3+.45*r+.2*swell(x,y),.046+.02*r,.6*bow)}
+    else if(r>.06)draw(1,x,y,dx,dy,.3+.6*r,.042+.018*r,.6*bow)
   })
   // Finer lines split each triangle: from a point inside it to its corners and sides.
   for(const [i,ax,ay,bx,by] of triangles){
