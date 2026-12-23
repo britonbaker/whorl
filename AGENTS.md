@@ -40,7 +40,7 @@ whorl.update(deltaSeconds)   // folds deepen as the hand closes
 ## 5. Check your work
 
 Render a fingertip close enough to fill the view, with a light from the side.
-Ridges should be about half a millimetre apart and follow the finger. They fade
+Ridges should be about half a millimeter apart and follow the finger. They fade
 out on purpose when a pixel covers more than one, so from across a room you
 will see the creases and the palm color, not the ridges.
 

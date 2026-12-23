@@ -195,4 +195,4 @@ With whorl-three bound to a foot (`whorl.hand.part === 'foot'`), `addCreases(mes
 
 ## Licence
 
-MIT, see `LICENSE`. Part of this code began in a fork of Humanoit (MIT); who holds the copyright on which part needs settling before any release.
+MIT, see `LICENSE`. Part of this code began in a fork of [Humanoit](https://github.com/azakhary/humanoit) (MIT), whose copyright line the license carries.
