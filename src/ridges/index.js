@@ -346,6 +346,7 @@ RidgeEnd ridgeEnding(vec2 p,int n,out vec3 h){
 // ridge block, and the ridges that cross the fold flatten: on a finger
 // joint, a toe, the palm, anywhere the prints are drawn.
 #define WHORL_VALLEY 1
+#define WHORL_RIDGE_DELTA 1
 float whorlValley=0.;
 // What the ridge block found, for a layer that colours the skin after it:
 // how folded the skin is here, 0 to 1, whichever layer folded it, and how
@@ -516,7 +517,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
     packPalm(packed,width,layer)
     atlas.needsUpdate=true
   }
-  return {contract:5,
+  return {contract:6,
     // How far the ridges have grown, 0 bare skin to 1 whole. Set it each
     // frame to show them rising; nothing is rebuilt.
     get growth(){return growth.value},

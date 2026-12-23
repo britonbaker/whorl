@@ -147,7 +147,7 @@ test('a palm layer can be given at bind time or swapped later',async t=>{
   // Contract 2: a fold flattens ridges and changes no colour or roughness.
   // Contract 3: other layers can ask how much of the slot is drawn.
   // Contract 4: a layer can flatten ridges anywhere by raising whorlValley.
-  assert.equal(fit.contract,5)
+  assert.equal(fit.contract,6)
   const text=shader.fragmentShader
   assert.match(text,/#define WHORL_VALLEY 1\nfloat whorlValley=0\.;/)
   assert(text.indexOf('float whorlValley=0.;')<text.indexOf('max(relief.r*layer,clamp(whorlValley,0.,1.))'))

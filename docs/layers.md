@@ -5,7 +5,7 @@ creases, folds, hair or anything that moves. Those belong to other packages.
 This page is the contract that lets such a package line up with Whorl
 without either one importing the other's internals.
 
-Contract version: **5**, also readable as `whorl.contract`. It covers three
+Contract version: **6**, also readable as `whorl.contract`. It covers three
 things.
 
 Version 2 differs from 1 in one way: Whorl no longer darkens or roughens
@@ -25,6 +25,9 @@ Version 3 adds, and changes nothing a version 2 layer relied on:
 
 Version 4 adds `whorlValley` (section 3): a layer can flatten the ridges
 at any pixel, on any part of the surface. Nothing else changed.
+
+Version 6 adds `whorlRidgeDelta` (section 3): fine relief from a layer can
+share the soft light Whorl gives its ridges. Nothing else changed.
 
 Version 5 changes how ridges answer a fold, both `whorlValley` and a
 `valley` in the palm slot. They no longer fade evenly and stop on a line.
@@ -203,6 +206,20 @@ order, if both follow these rules.
   include lands after Whorl's when the layer is bound second, so use an
   earlier point: straight after `#include <normal_fragment_maps>` works in
   either bind order. Use `max`, so several layers can share it.
+- **Fine relief in soft light.** Light spreads under the skin and washes out
+  relief finer than about a millimetre, ridges and fine skin lines alike.
+  Whorl keeps its own change to the normal in `vec3 whorlRidgeDelta` and
+  takes part of it back out of the diffuse light (`scatter`). A layer can
+  add its own fine relief to it, after changing `normal`:
+
+  ```glsl
+  #ifdef WHORL_RIDGE_DELTA
+    whorlRidgeDelta += normal - before;   // before: normal, ahead of your change
+  #endif
+  ```
+
+  Always add, never assign, and bind after Whorl: its block sets the value.
+  Leave out folds and creases wider than about a millimetre.
 - **What Whorl is drawing.** Whorl declares `float whorlPalmShare()` and
   `#define WHORL_PALM_SHARE 1` ahead of `main`. The function returns, from
   0 to 1, how much of the palm slot's relief Whorl draws at this fragment:
