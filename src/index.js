@@ -2,6 +2,7 @@ import {addRidges,parsePrint,printFor,fromTips,rigLandmarks} from './ridges/inde
 import {addCreases} from './creases/index.js'
 import {addTone} from './tone/index.js'
 import {addSkin} from './skin/index.js'
+import {toon} from './toon.js'
 import {findHands,unitsFor} from './character.js'
 export * from './ridges/index.js'
 export {addCreases,palmCreases,digitCreases,STYLES} from './creases/index.js'
@@ -19,7 +20,8 @@ export {findHands} from './character.js'
 //
 // `style` is 'real', or 'stylized' for drawn characters: fewer, bolder
 // ridges, the main folds only, and no pores or fine lines. Anything given
-// under a layer's name wins over the style.
+// under a layer's name wins over the style. A MeshToonMaterial is stylized
+// unless you say otherwise.
 //
 // `print` says whose hands these are. Left out, the character gets prints of
 // its own, worked out from its name and shape, so they are the same next time.
@@ -49,24 +51,27 @@ export async function addWhorl(object,options={}){
   }
 }
 
-async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,color,palm,style='real',ridges,creases,tone={},skin}){
+async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,color,palm,style=mesh.material.isMeshToonMaterial?'stylized':'real',ridges,creases,tone={},skin}){
   const look=LOOKS[style],mix=(a,b)=>b===false?false:b==null||b===true?(a===false&&b===true?{}:a):{...a,...b}
   ridges=mix(look.ridges,ridges);creases=mix(look.creases,creases);skin=mix(look.skin,skin)
-  if(!mesh.material.isMeshStandardMaterial)throw Error('Whorl needs a MeshStandardMaterial or MeshPhysicalMaterial on '+(mesh.name||'the hand'))
+  const drawn=mesh.material.isMeshToonMaterial?toon(mesh.material):null,as=drawn?.as??(f=>f())
+  if(!drawn&&!mesh.material.isMeshStandardMaterial)throw Error('Whorl needs a MeshStandardMaterial, MeshPhysicalMaterial or MeshToonMaterial on '+(mesh.name||'the hand'))
   const marks=landmarks?(landmarks.tips?fromTips(landmarks,side):landmarks):mesh.isSkinnedMesh?rigLandmarks(mesh,side):null
   const units=unitsPerMM??(marks?.fingers?unitsFor(marks):.001)
   // The creases and the skin's unevenness follow the print, so one ID is one person; left and right differ.
   const who=parsePrint(print).printSeed,seed=(who>9999?fold(who):who)*2+(side==='left'?1:0)
   const on=[],keep=l=>{on.push(l);return l},off=()=>{while(on.length)on.pop().dispose()}
   try{
-    const own=keep(await addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...ridges}))
-    const lines=creases===false?null:keep(addCreases(mesh,{whorl:own,include,seed,...(skin?{knuckles:false}:{}),...creases}))
+    if(drawn)keep(drawn.before())
+    const own=keep(await as(()=>addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...ridges})))
+    const lines=creases===false?null:keep(as(()=>addCreases(mesh,{whorl:own,include,seed,...(skin?{knuckles:false}:{}),...creases})))
     // A skin texture has its own palm color already, and its own veins and red knuckles.
     const painted=!!mesh.material.map
-    const shade=tone===false||(painted&&!asked(tone))?null:keep(addTone(mesh,{whorl:own,seed,...(color!=null?{color}:{}),...(palm!=null?{palm}:{}),...(tone===true?{}:tone)}))
+    const shade=tone===false||(painted&&!asked(tone))?null:keep(as(()=>addTone(mesh,{whorl:own,seed,...(color!=null?{color}:{}),...(palm!=null?{palm}:{}),...(tone===true?{}:tone)})))
     // Skin never stops the rest: where it cannot be laid it says why, in skin.skipped.
-    const fine=skin?await addSkin(mesh,{whorl:own,...(cut?{fade:25}:{}),seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin}):null
+    const fine=skin?await as(()=>addSkin(mesh,{whorl:own,...(cut?{fade:25}:{}),seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin})):null
     if(fine)keep(fine)
+    if(drawn)keep(drawn.after())
     return {side,mesh,ridges:own,creases:lines,tone:shade,skin:fine,fade:fine&&fader(fine),dispose(){off();undo()}}
   }catch(e){off();throw e}
 }

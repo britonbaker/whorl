@@ -76,7 +76,7 @@ ends or splits, as on real skin.
 
 ## Good to know
 
-- Three.js 0.181.2 to 0.188 with `WebGLRenderer`, and a `MeshStandardMaterial` or `MeshPhysicalMaterial`. `WebGPURenderer` is not supported.
+- Three.js 0.181.2 to 0.188 with `WebGLRenderer`, and a standard, physical or toon material. Toon characters get the stylized look unless you ask for `style: 'real'`. `WebGPURenderer` is not supported.
 - Fingers need bones: three per finger, named the usual way (Mixamo, VRM, Rigify, Epic). Hands with fewer bones need `landmarks`.
 - It is shading. The outline of the hand does not change.
 - Phones have not been tested.

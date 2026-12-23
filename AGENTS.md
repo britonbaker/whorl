@@ -6,7 +6,7 @@ and palm color to hands in Three.js. One package, one call.
 ## 1. Check
 
 - Three.js 0.181.2 to 0.188, drawn with `WebGLRenderer`. `WebGPURenderer` is not supported.
-- The hands use `MeshStandardMaterial` or `MeshPhysicalMaterial`, one material per mesh. Convert them if not.
+- The hands use `MeshStandardMaterial`, `MeshPhysicalMaterial` or `MeshToonMaterial`, one material per mesh. Convert them if not. Custom shaders, such as VRM's MToon, are not supported.
 
 ## 2. Install
 
@@ -47,7 +47,7 @@ will see the creases and the palm color, not the ridges.
 ## Options people ask for
 
 - Close-ups: `{ridges: {resolution: 2}}`. Four times the texture memory.
-- Cartoon or low-detail character: `{style: 'stylized'}`. Fewer, bolder ridges, main folds only, no pores.
+- Cartoon or low-detail character: `{style: 'stylized'}`. Fewer, bolder ridges, main folds only, no pores. The default for `MeshToonMaterial`.
 - Skin: `{skin: {age, dryness, shine, pores, freckles, veins, redness, patches}}`, each 0 to 1, and `depth` 0 to 2. Change later on `whorl.hands[i].skin`. If a hand could not take skin, `skin.skipped` says why and the other layers stay.
 - Leave a layer out: `{creases: false}`, `{skin: false}` or `{tone: false}`.
 - Palm color of your own: `{palm: '#b98a72'}`. Color is skipped when the material has a texture; `{tone: true}` forces it.

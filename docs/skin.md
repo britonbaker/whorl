@@ -47,8 +47,8 @@ warns once in the console, and returns the same handle with every control
 harmless and the reason in `skin.skipped` (`null` when all is well). Only a
 setting out of range throws, as a `RangeError`, or an unknown name given to `set`.
 
-Refused: no points, a material that is not Standard or Physical (so not
-`MeshToonMaterial`), several materials on one mesh, a geometry or material
+Refused: no points, a material that is not Standard or Physical (`addWhorl`
+also takes `MeshToonMaterial`), several materials on one mesh, a geometry or material
 shared with a hand that has skin, more than 14 vertex attributes in use, fewer
 than a thumb and two fingers, no surface near the joints, feet. A material that
 already uses every texture the graphics card can read is only found out at the
