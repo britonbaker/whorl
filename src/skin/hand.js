@@ -27,13 +27,23 @@ export function palmFrame(landmarks,unitsPerMM=.001){
     normal:face.toArray(),width,length,offset:mid.sub(scale(landmarks.wrist)).dot(across)}
 }
 
+// Mesh units to a millimetre, from the length of the hand: metres,
+// centimetres, millimetres or inches if it is near life size in one of them,
+// and otherwise whatever makes it so. As whorl's character code does it.
+export function unitsFor(marks){
+  const [,b,c]=marks.fingers[Math.min(2,marks.fingers.length-1)].map(point),long=(point(marks.wrist).distanceTo(b)+b.distanceTo(c))/160
+  for(const u of [.001,.1,1,.0393701])if(Math.abs(Math.log(long/u))<.4)return u
+  return long
+}
+
 // Build the shared hand description (docs/layers.md in whorl-three,
 // contract version 1) without binding ridges.
-export function describeHand(mesh,{side='right',unitsPerMM=.001,landmarks,include}={}){
+export function describeHand(mesh,{side='right',unitsPerMM,landmarks,include}={}){
   if(!['left','right'].includes(side))throw Error('side must be left or right')
   const g=mesh.geometry
   const marks=landmarks?.tips?fromTips(landmarks,side):landmarks?.fingers?landmarks:
     mesh.skeleton&&!landmarks?rigLandmarks(mesh,side):detectHand(g,side,{...landmarks,include})
+  unitsPerMM??=unitsFor(marks)
   return {side,unitsPerMM,palm:palmFrame(marks,unitsPerMM),landmarks:{wrist:list(marks.wrist),normal:list(marks.normal),
     fingers:marks.fingers.map(f=>f.map(list)),secondThumb:!!marks.secondThumb}}
 }

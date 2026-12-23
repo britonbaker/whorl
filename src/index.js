@@ -49,7 +49,7 @@ export async function addWhorl(object,options={}){
   }
 }
 
-async function one({side,mesh,undo},{landmarks,unitsPerMM,include,print,color,palm,style='real',ridges,creases,tone={},skin}){
+async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,color,palm,style='real',ridges,creases,tone={},skin}){
   const look=LOOKS[style],mix=(a,b)=>b===false?false:b==null||b===true?(a===false&&b===true?{}:a):{...a,...b}
   ridges=mix(look.ridges,ridges);creases=mix(look.creases,creases);skin=mix(look.skin,skin)
   if(!mesh.material.isMeshStandardMaterial)throw Error('Whorl needs a MeshStandardMaterial or MeshPhysicalMaterial on '+(mesh.name||'the hand'))
@@ -57,7 +57,6 @@ async function one({side,mesh,undo},{landmarks,unitsPerMM,include,print,color,pa
   const units=unitsPerMM??(marks?.fingers?unitsFor(marks):.001)
   // The creases and the skin's unevenness follow the print, so one ID is one person; left and right differ.
   const who=parsePrint(print).printSeed,seed=(who>9999?fold(who):who)*2+(side==='left'?1:0)
-  if(skin&&!room(mesh))skin=false
   const on=[],keep=l=>{on.push(l);return l},off=()=>{while(on.length)on.pop().dispose()}
   try{
     const own=keep(await addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...ridges}))
@@ -65,21 +64,11 @@ async function one({side,mesh,undo},{landmarks,unitsPerMM,include,print,color,pa
     // A skin texture has its own palm color already, and its own veins and red knuckles.
     const painted=!!mesh.material.map
     const shade=tone===false||(painted&&!asked(tone))?null:keep(addTone(mesh,{whorl:own,seed,...(color!=null?{color}:{}),...(palm!=null?{palm}:{}),...(tone===true?{}:tone)}))
-    const fine=skin?await tryskin(mesh,{whorl:own,seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin}):null
+    // Skin never stops the rest: where it cannot be laid it says why, in skin.skipped.
+    const fine=skin?await addSkin(mesh,{whorl:own,...(cut?{fade:25}:{}),seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin}):null
     if(fine)keep(fine)
     return {side,mesh,ridges:own,creases:lines,tone:shade,skin:fine,fade:fine&&fader(fine),dispose(){off();undo()}}
   }catch(e){off();throw e}
-}
-// Skin is the last touch: a hand it cannot be laid on keeps everything else.
-async function tryskin(mesh,options){
-  try{return await addSkin(mesh,options)}catch(e){if(e instanceof RangeError)throw e;left(mesh,e.message);return null}
-}
-const left=(mesh,why)=>console.warn('Whorl left the fine skin off '+(mesh.name||'a hand')+': '+why)
-// Whorl's layers read eight textures, and WebGL promises sixteen. Keep three for shadows and surroundings.
-function room(mesh){
-  const taken=Object.values(mesh.material).filter(t=>t?.isTexture).length
-  if(taken>5)left(mesh,'its material already has '+taken+' textures')
-  return taken<=5
 }
 // Growth brings the skin in with the ridges.
 function fader(skin){

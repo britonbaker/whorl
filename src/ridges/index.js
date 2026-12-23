@@ -102,7 +102,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     vec2 at=uv*size/tileX;
     vec2 middle=palm?vec2(2.5,8./7.+.62):vec2(floor(at.x)+.5,floor(at.y*7./8.)*8./7.+.8);
     float away=length((at-middle)*(palm?vec2(1.):vec2(1.,.85)))/(palm?.95:.8)+.35*(mottling+vessels);
-    swell=smoothstep(0.,.32,ridgeGrowth*1.5-away);
+    swell=smoothstep(0.,.32,ridgeGrowth*1.5-max(0.,away));
     fade*=swell;onD*=swell;onP*=swell;
   }
   if(fade>.001){

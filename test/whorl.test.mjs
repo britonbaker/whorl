@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Mesh,MeshPhysicalMaterial,MeshStandardMaterial,Texture} from 'three'
+import {Mesh,MeshStandardMaterial} from 'three'
 import {addWhorl} from '../src/index.js'
 import {prepare} from '../src/ridges/pack.js'
 import {growNet} from '../src/skin/net.js'
@@ -21,7 +21,7 @@ const hand=(m=new MeshStandardMaterial({color:'#a56a49'}))=>new Mesh(sheet(),m),
 const clean=(mesh,names)=>assert.deepEqual(Object.keys(mesh.geometry.attributes).sort(),names)
 test('one call lays all four layers, and takes them all off',async t=>{
   const log=workers(t),mesh=hand(),was=Object.keys(mesh.geometry.attributes).sort(),hook=mesh.material.onBeforeCompile,w=await addWhorl(mesh,where),h=w.hands[0]
-  assert.deepEqual(log,[]);assert(h.ridges&&h.creases&&h.tone&&h.skin);w.update(.016)
+  assert.deepEqual(log,[]);assert(h.ridges&&h.creases&&h.tone&&h.skin&&!h.skin.skipped);w.update(.016)
   w.dispose();clean(mesh,was);assert.equal(mesh.material.onBeforeCompile,hook)
 })
 test('growth takes creases and skin with it, and gives back what was set',async t=>{
@@ -34,10 +34,8 @@ test('stylized is bolder and plainer, and an option given by name wins',async t=
   assert.equal(a.hands[0].skin,null);assert.match(a.hands[0].ridges.print,/-s170/);assert.equal(b.hands[0].skin.age,.8);assert.doesNotMatch(b.hands[0].ridges.print,/-s/)
   a.dispose();b.dispose();await assert.rejects(addWhorl(hand(),{...where,style:'cartoon'}),/style must be/)
 })
-test('a hand the skin cannot be laid on keeps the rest',async t=>{
-  const log=workers(t,'no room'),w=await addWhorl(hand(),where);assert.equal(w.hands[0].skin,null);assert(w.hands[0].ridges);assert.match(log[0],/left the fine skin off.*no room/);w.growth=.5;w.update();w.dispose()
-  const full=new MeshPhysicalMaterial();for(const k of ['map','normalMap','roughnessMap','aoMap','emissiveMap','metalnessMap'])full[k]=new Texture()
-  const v=await addWhorl(hand(full),where);assert.equal(v.hands[0].skin,null);assert.match(log[1],/already has 6 textures/);v.dispose()
+test('a hand the skin cannot be laid on keeps the rest, and says why',async t=>{
+  const log=workers(t,'no room'),w=await addWhorl(hand(),where),h=w.hands[0];assert.match(h.skin.skipped,/no room/);assert(h.ridges&&h.creases&&h.tone);assert.equal(log.length,1);w.growth=.5;w.growth=1;w.update();w.dispose()
 })
 test('a bad setting is an error, and leaves the hand as it was',async t=>{
   workers(t);const mesh=hand(),was=Object.keys(mesh.geometry.attributes).sort();await assert.rejects(addWhorl(mesh,{...where,skin:{age:3}}),RangeError);clean(mesh,was)

@@ -16,9 +16,11 @@ const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3
 
 // Points joined by position, so a split in the mesh is not an edge.
 function weld(g,mm){
-  const p=g.position,n=p.length/3,index=g.index??Uint32Array.from({length:n},(_,i)=>i),ids=new Map(),of=new Int32Array(n).fill(-1),P=[]
-  for(const i of index)if(of[i]<0){const x=p[3*i],y=p[3*i+1],z=p[3*i+2],k=x.toFixed(7)+','+y.toFixed(7)+','+z.toFixed(7);if(!ids.has(k)){ids.set(k,P.length/3);P.push(x/mm,y/mm,z/mm)}of[i]=ids.get(k)}
-  const T=[];for(let t=0;t<index.length;t+=3){const a=of[index[t]],b=of[index[t+1]],c=of[index[t+2]];if(a!==b&&b!==c&&a!==c)T.push(a,b,c)}
+  const p=g.position,n=p.length/3,index=g.index??Uint32Array.from({length:n},(_,i)=>i),ids=new Map(),of=new Int32Array(n).fill(-1),P=[],show=g.show,sound=i=>Number.isFinite(p[3*i]+p[3*i+1]+p[3*i+2])
+  // Only triangles that show some skin, and none with a broken corner.
+  const used=[];for(let t=0;t+2<index.length;t+=3){const c=[index[t],index[t+1],index[t+2]];if(c.every(sound)&&(!show||c.some(i=>show[i]>0)))used.push(...c)}
+  for(const i of used)if(of[i]<0){const x=p[3*i],y=p[3*i+1],z=p[3*i+2],k=x.toFixed(7)+','+y.toFixed(7)+','+z.toFixed(7);if(!ids.has(k)){ids.set(k,P.length/3);P.push(x/mm,y/mm,z/mm)}of[i]=ids.get(k)}
+  const T=[];for(let t=0;t<used.length;t+=3){const a=of[used[t]],b=of[used[t+1]],c=of[used[t+2]];if(a!==b&&b!==c&&a!==c)T.push(a,b,c)}
   return {P:Float64Array.from(P),T:Uint32Array.from(T),of,n:P.length/3}
 }
 
@@ -36,8 +38,9 @@ function spread(n,links,from,visit){
 }
 
 // g: {position, index}, plain arrays. hand: the shared description.
-export function layChart(g,hand,{seed=0,age=.35}={}){
-  const mm=hand.unitsPerMM,{P,T,of,n}=weld(g,mm),m=T.length/3,at=i=>new Vec(P[3*i],P[3*i+1],P[3*i+2])
+export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
+  const mm=hand.unitsPerMM,{P,T,of,n}=weld(g,mm),m=T.length/3;if(m<20)throw Error('there is no surface around the hand joints')
+  const at=i=>new Vec(P[3*i],P[3*i+1],P[3*i+2])
   // The limb's own directions, from the joints.
   const L=hand.landmarks,pt=p=>vec(p).divideScalar(mm),wrist=pt(L.wrist),face=vec(hand.palm.normal),across=vec(hand.palm.across),forward=vec(hand.palm.forward)
   const bones=[],knuckles=[]
@@ -58,6 +61,15 @@ export function layChart(g,hand,{seed=0,age=.35}={}){
   const to=new Uint32Array(start[n]),long=new Float64Array(start[n]),fill=start.slice()
   for(let t=0;t<m;t++)for(let k=0;k<3;k++){const i=T[3*t+k];for(const o of [1,2]){const j=T[3*t+(k+o)%3];to[fill[i]]=j;long[fill[i]++]=Math.hypot(P[3*i]-P[3*j],P[3*i+1]-P[3*j+1],P[3*i+2]-P[3*j+2])}}
   const links={start,to,long}
+  // Which separate part each point belongs to.
+  const piece=new Int32Array(n).fill(-1);for(let i=0,c=0;i<n;i++)if(piece[i]<0){const todo=[i];piece[i]=c;while(todo.length){const v=todo.pop();for(let k=start[v];k<start[v+1];k++)if(piece[to[k]]<0){piece[to[k]]=c;todo.push(to[k])}}c++}
+  // How far in from the open edge at the wrist, where the hand was cut from an arm.
+  let inward=null
+  if(fade>0){
+    const once=new Map();for(let t=0;t<m;t++)for(let k=0;k<3;k++){const i=T[3*t+k],j=T[3*t+(k+1)%3],e=i<j?i*n+j:j*n+i;once.set(e,(once.get(e)??0)+1)}
+    const rim=new Set();for(const [e,c] of once)if(c===1)for(const i of [Math.floor(e/n),e%n])if(at(i).sub(wrist).dot(forward)<15)rim.add(i)
+    if(rim.size)inward=spread(n,links,[...rim])
+  }
 
   const FB=new Float64Array(3*n),FP=new Float64Array(3*n),up=new Float32Array(n),finger=new Float32Array(n),knuckle=new Float32Array(n),dir=new Vec(),back=new Vec()
   for(let i=0;i<n;i++){
@@ -80,8 +92,11 @@ export function layChart(g,hand,{seed=0,age=.35}={}){
     // A flat place for every point, to begin with: walk out over the skin, turning with the limb.
     const X=new Float64Array(n),Y=new Float64Array(n),run=new Vec(),wide=new Vec(),near=new Vec(),step=(i,x,y,z,s)=>{near.fromArray(N,3*i);run.fromArray(F,3*i);wide.copy(run).cross(near);return s?(wide.x*x+wide.y*y+wide.z*z)*across_(i):(run.x*x+run.y*y+run.z*z)*along(i)}
     const walk=(j,i)=>{const x=P[3*j]-P[3*i],y=P[3*j+1]-P[3*i+1],z=P[3*j+2]-P[3*i+2];X[j]=X[i]+.5*(step(i,x,y,z,1)+step(j,x,y,z,1));Y[j]=Y[i]+.5*(step(i,x,y,z,0)+step(j,x,y,z,0))}
-    let first=0,best=1e9;const mid=wrist.clone().addScaledVector(forward,45).addScaledVector(face,turn*12);for(let i=0;i<n;i++)if(has[i]){const d=a.fromArray(P,3*i).distanceToSquared(mid);if(d<best){best=d;first=i}}
-    const own2={start,to,long};spread(n,own2,[first],walk)
+    // From the middle of the hand; and where a hand is built of separate parts, from the middle of each.
+    const mid=wrist.clone().addScaledVector(forward,45).addScaledVector(face,turn*12),first=new Map();for(let i=0;i<n;i++)if(has[i]){const d=a.fromArray(P,3*i).distanceToSquared(mid),f=first.get(piece[i]);if(!f||d<f.d)first.set(piece[i],{i,d})}
+    let main=null;for(const f of first.values())if(!main||f.d<main.d)main=f
+    for(const f of first.values())if(f!==main){a.fromArray(P,3*f.i).sub(b.fromArray(P,3*main.i));X[f.i]=-turn*a.dot(across);Y[f.i]=a.dot(forward)}
+    spread(n,links,[...first.values()].map(f=>f.i),walk)
     // Then even it out. Every triangle has a shape it would like; settle them all at once.
     const tri=[],W=[];for(let t=0;t<m;t++){const i=T[3*t],j=T[3*t+1],k=T[3*t+2];if(has[i]&&has[j]&&has[k])tri.push(t)}
     const M=tri.length,E=new Float64Array(M*6),cot=new Float64Array(M*3),goal=new Float64Array(M*4),diag=new Float64Array(n)
@@ -116,10 +131,13 @@ export function layChart(g,hand,{seed=0,age=.35}={}){
     worst.sort((a,b)=>a-b);return {X,Y,area:[.01,.1,.5,.9,.99].map(k=>+worst[Math.floor(k*(worst.length-1))]?.toFixed(2))}
   }
   const A=sheet(s=>s<.86,s=>s<.66,-1,FB),B=sheet(s=>s>.14,s=>s>.34,1,FP),total=g.position.length/3,chart=new Float32Array(4*total),field=new Float32Array(4*total)
-  for(let i=0;i<total;i++){const w=of[i];if(w<0)continue
+  for(let i=0;i<total;i++){const w=of[i];if(w<0){field[4*i+3]=-2;continue}
+    // Two less than its noise where no skin shows; the shader ends the skin between.
+    const shown=(g.show?g.show[i]:1)*(inward?smooth(0,fade,inward[w]):1)
     // Skin is never laid out by ruler: let the rows wander a little.
     const n=(s,f)=>drift(P[3*w]/f,P[3*w+1]/f,P[3*w+2]/f,seed+s),x=n(1,5)+1.4*n(2,14),y=.8*n(3,5)+1.6*n(4,14)
-    chart.set([A.X[w]+x,A.Y[w]+y,B.X[w]+x,B.Y[w]+y],4*i);field.set([side[w],knuckle[w],finger[w],.5+.5*(.72*n(11,19)+.28*n(12,7))],4*i)}
+    chart.set([A.X[w]+x,A.Y[w]+y,B.X[w]+x,B.Y[w]+y],4*i);field.set([side[w],knuckle[w],finger[w],.5+.5*(.72*n(11,19)+.28*n(12,7))-2*(1-shown)],4*i)}
+  if(!chart.every(Number.isFinite)||!field.every(Number.isFinite))throw Error('the skin could not be laid over this shape')
   const flat=v=>v.toArray()
   return {chart,field,knuckles:knuckles.map(j=>({...j,at:flat(j.at),run:flat(j.run),behind:flat(j.behind),back:flat(j.back),side:flat(j.run.clone().cross(j.back))})),area:[A.area,B.area]}
 }

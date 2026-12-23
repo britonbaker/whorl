@@ -39,3 +39,33 @@ for(const name of ['n_b0','n_h1','stub','long']){
     for(const [low,p10,mid,p90,high] of r.area){assert.ok(low>.1&&p10>.6&&mid>.85&&mid<1.15&&p90<1.35&&high<1.6,JSON.stringify(r.area))}
   })
 }
+const {fromTips,rigLandmarks}=await import('../../src/skin/landmarks.js'),{unitsFor}=await import('../../src/skin/hand.js'),T=await import('three')
+// A ball of a palm with a bar for each digit, every one a separate part.
+function cartoon(fingers,unit=1){
+  const p=[],index=[],F=[],ball=(c,r)=>{const g=new T.SphereGeometry(1,10,8).scale(...r).translate(...c),o=p.length/3;p.push(...g.attributes.position.array);index.push(...[...g.index.array].map(i=>i+o))}
+  ball([0,48,0],[46,48,20])
+  for(let d=0;d<=fingers;d++){const x=d?-30+60*(d-1)/(fingers-1):-32,y=d?84:30,run=d?[0,1]:[-.7,.7];F.push([0,.45,.75,1].map(t=>[(x+run[0]*60*t)*unit,(y+run[1]*60*t)*unit,0]));ball([x+run[0]*30,y+run[1]*30,0],d?[11,36,11]:[24,24,11])}
+  return {g:{position:Float32Array.from(p,v=>v*unit),index:Uint32Array.from(index)},marks:{wrist:[0,0,0],normal:[0,0,-1],fingers:F}}
+}
+const {describeHand:describe}=await import('../../src/skin/hand.js')
+for(const [fingers,unit] of [[2,1],[3,.001],[4,.0393701],[3,41]])test(`a cartoon hand of ${fingers} fingers, ${unit} units to a mm, takes skin`,()=>{
+  const {g,marks}=cartoon(fingers,unit),hand=describe({geometry:null},{landmarks:marks}),r=layChart(g,hand)
+  assert.ok(Math.abs(Math.log(hand.unitsPerMM/unit))<.45);assert.ok(r.chart.every(Number.isFinite)&&r.field.every(Number.isFinite))
+  for(const a of r.area)assert.ok(a[2]>.6&&a[2]<1.4,JSON.stringify(r.area))
+})
+test('broken points are left out, and no surface at all is an error with a reason',()=>{
+  const {g,marks}=cartoon(3),hand=describe({geometry:null},{landmarks:marks});g.position[30]=NaN
+  const r=layChart(g,hand);assert.ok(r.chart.every(Number.isFinite)&&r.field[4*10+3]===-2)
+  assert.throws(()=>layChart({...g,position:g.position.map(()=>NaN)},hand),/no surface/)
+  assert.throws(()=>layChart({...g,show:new Float32Array(g.position.length/3)},hand),/no surface/)
+})
+test('skin ends where it is told to',()=>{
+  const {g,marks}=cartoon(3),hand=describe({geometry:null},{landmarks:marks}),n=g.position.length/3,show=Float32Array.from({length:n},(_,i)=>g.position[3*i+1]>60?1:0),r=layChart({...g,show},hand)
+  for(const i of new Set(g.index))assert.ok(show[i]?r.field[4*i+3]>=0:r.field[4*i+3]<=-1)
+})
+test('a rig may lack its little finger and last joints',()=>{
+  const bones=[],add=(n,x,y)=>{const b=new T.Bone();b.name=n;b.position.set(x,y,0);b.updateMatrixWorld(true);bones.push(b)};add('RightHand',0,0)
+  for(const [n,x] of [['Thumb',-30],['Index',-20],['Middle',0],['Ring',20]])for(const k of [1,2])add('RightHand'+n+k,x,(n==='Thumb'?20:80)+25*k)
+  const mesh=new T.SkinnedMesh(new T.BufferGeometry(),new T.MeshStandardMaterial());mesh.bind(new T.Skeleton(bones))
+  const m=rigLandmarks(mesh,'right');assert.equal(m.fingers.length,4);assert.ok(m.fingers.every(f=>f.length===3));describe(mesh,{side:'right'})
+})

@@ -38,12 +38,24 @@ export function rigLandmarks(mesh,side){
     return mesh.isSkinnedMesh?new Vector3().setFromMatrixPosition(new Matrix4().copy(mesh.skeleton.boneInverses[bones.indexOf(bone)]).invert()).applyMatrix4(new Matrix4().copy(mesh.bindMatrix).invert()):mesh.worldToLocal(bone.getWorldPosition(new Vector3()))
   }
   const wrist=find([side+'hand','hand'+tag,side+'wrist'])
-  const fingers=['thumb','index','middle','ring','pinky'].map((name,d)=>[1,2,3].map(j=>{
+  const joint=(name,d,j)=>{
     const level=(d?['proximal','intermediate','distal']:['metacarpal','proximal','distal'])[j-1]
     const vrm=d===4?'little':name
     return find([side+'hand'+name+j,name+'0'+j+tag,side+vrm+level,side+'hand'+vrm+j])
-  }))
-  return {wrist,fingers,normal:normalFor(wrist,fingers.map(f=>f[0]),side)}
+  }
+  // A cartoon hand may lack a finger, or a finger its last joint. Go on where
+  // a thumb and two fingers are left, with that joint put where it would be.
+  let missing=null
+  const fingers=['thumb','index','middle','ring','pinky'].flatMap((name,d)=>{
+    try{
+      const a=joint(name,d,1),b=joint(name,d,2);let c
+      try{c=joint(name,d,3)}catch{c=b.clone().addScaledVector(b.clone().sub(a),.7)}
+      return [[a,b,c]]
+    }catch(e){missing??=e;if(!d)throw e;return []}
+  })
+  if(fingers.length<3)throw missing
+  const base=fingers.map(f=>f[0]);while(base.length<5)base.push(base.at(-1))
+  return {wrist,fingers,normal:normalFor(wrist,base,side)}
 }
 
 // An isolated hand with an open wrist can supply its own landmarks.

@@ -89,7 +89,7 @@ export function findHands(object,sides=['left','right']){
     const made=lift(mesh,near,(mesh.name||'body')+'_'+side+'_hand');if(!made)continue
     const was=mesh.geometry
     mesh.geometry=made.left;(mesh.parent??object).add(made.hand);made.hand.updateWorldMatrix(true,false)
-    found.push({side,mesh:made.hand,undo(){made.hand.removeFromParent();made.hand.geometry.dispose();made.hand.material.dispose();mesh.geometry=was;made.left.dispose()}})
+    found.push({side,mesh:made.hand,cut:true,undo(){made.hand.removeFromParent();made.hand.geometry.dispose();made.hand.material.dispose();mesh.geometry=was;made.left.dispose()}})
   }
   return found
 }
