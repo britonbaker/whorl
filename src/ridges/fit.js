@@ -92,8 +92,9 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     }
     // No skin where a person's finger would have it: a drawn character's is
     // fatter than that. Take the skin nearest its line instead.
-    near.sort((a,b)=>a[2]-b[2]);const first=near[Math.floor(.05*near.length)]?.[2]??0
-    if(near.length>=18&&first>11*R)ring=near.filter(v=>v[2]<1.4*first)
+    // Ask the pad's side, as the roots of a nail or claw lie inside the other.
+    near.sort((a,b)=>a[2]-b[2]);const front=near.filter(v=>v[1]>Math.abs(v[0])),first=front[Math.floor(.1*front.length)]?.[2]??0
+    if(front.length>=6&&first>11*R)ring=near.filter(v=>v[2]<1.4*first)
     if(ring.length>=18){
       const extent=j=>{
         const values=ring.map(v=>v[j]).sort((a,b)=>a-b)
