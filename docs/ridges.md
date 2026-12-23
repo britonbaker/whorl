@@ -158,10 +158,10 @@ change to the generator changes what every ID looks like.
 
 We grew the right hands of 1,000 people and compared the fingertips with an
 open-source fingerprint matcher, [SourceAFIS](https://sourceafis.machinezoo.com).
-The same finger pressed again, turned, shifted and with noise added, scored 222
+The same finger pressed again, turned, shifted and with noise added, scored 310
 or more (400 tried). In 2.5 million comparisons of the same finger on two
-different people, the highest score was 77, and in as many of different fingers, 87. The matcher's usual cutoff is 40, and 1 comparison in
-807 passed it; on real prints its author expects about 1 in 10,000. So
+different people, the highest score was 92, and in as many of different fingers, 81. The matcher's usual cutoff is 40, and 1 comparison in
+447 passed it; on real prints its author expects about 1 in 10,000. So
 people here are plainly different, though not yet as different as real ones.
 Only fingertips were tested, not palms.
 
