@@ -84,14 +84,15 @@ export function layChart(g,hand,{seed=0,age=.35,fade=0}={}){
   // The very ends of the digits, from under the nail's free edge round to the
   // pad, have ridges or nothing: no fine skin. A point is there if it faces
   // the way the digit points, near its end, or lies in its last few millimetres.
+  // Where a nail would lie it comes back slowly, so a hand without nails shows no edge.
   const tip=new Float32Array(n)
   for(const s of bones)if(s.end>=0){
     let end=-Infinity,wide=0,some=0;const own=[];for(let i=0;i<n;i++)if(last[i]===s.end)own.push([i,a.fromArray(P,3*i).sub(s.b).dot(s.run),a.projectOnPlane(s.run).length()])
     for(const o of own)end=Math.max(end,o[1])
     for(const [,l,r] of own)if(end-l>4&&end-l<14){wide+=r;some++}
     // Seven millimetres is an ordinary fingertip's half width; a cartoon one is thicker.
-    const size=some?Math.min(3,Math.max(.7,wide/some/7)):1
-    for(const [i,l] of own){const e=(end-l)/size,lean=a.fromArray(N,3*i).dot(s.run);tip[i]=Math.max(smooth(.1,.45,lean)*smooth(12,8,e),smooth(5,2.5,e))}
+    const size=some?Math.min(3,Math.max(.7,wide/some/7)):1,from=Math.max(6,Math.min(15,.8*s.a.distanceTo(s.b)/size))
+    for(const [i,l] of own){const e=(end-l)/size,lean=a.fromArray(N,3*i).dot(s.run);tip[i]=Math.max(smooth(.1,.45,lean)*smooth(12,8,e),smooth(5,2.5,e),Math.min(1,Math.max(0,(from-e)/(from-3)))*smooth(.35,.8,up[i]))}
   }
   // 0 in the middle of the back to 1 in the middle of the palm side.
   const pick=ok=>{const s=[];for(let i=0;i<n;i++)if(ok(up[i]))s.push(i);return s},dB=spread(n,links,pick(u=>u>.6)),dP=spread(n,links,pick(u=>u<-.6)),side=new Float32Array(n)

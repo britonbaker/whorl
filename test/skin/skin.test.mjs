@@ -41,7 +41,7 @@ for(const name of ['n_b0','n_h1','stub','long']){
     hand.landmarks.fingers.forEach((f,d)=>{
       const [b,c]=f.slice(-2).map(p=>new Vector3(...p)),run=c.clone().sub(b).normalize(),near=[];for(let i=0;i<P.count;i++){q.fromBufferAttribute(P,i).sub(c);const l=q.dot(run),off=q.addScaledVector(run,-l).length();if(off<.011&&l>-.03)near.push([i,l*1000])}
       const end=Math.max(...near.map(o=>o[1]));let ends=0,behind=0
-      for(const [i,l] of near){const lean=u.fromBufferAttribute(nor,i).normalize().dot(run),z=r.field[4*i+2];if(end-l<2||(lean>.6&&end-l<6)){assert.ok(z>1.8,`${name} digit ${d}, ${(end-l).toFixed(1)} mm from its end: ${z}`);ends++}else if(end-l>16){assert.ok(z<=1.001,`${name} digit ${d}, ${(end-l).toFixed(1)} mm behind its end: ${z}`);behind++}}
+      for(const [i,l] of near){const lean=u.fromBufferAttribute(nor,i).normalize().dot(run),z=r.field[4*i+2];if(end-l<2||(lean>.6&&end-l<6)){assert.ok(z>1.8,`${name} digit ${d}, ${(end-l).toFixed(1)} mm from its end: ${z}`);ends++}else if(end-l>22){assert.ok(z<=1.001,`${name} digit ${d}, ${(end-l).toFixed(1)} mm behind its end: ${z}`);behind++}}
       assert.ok(ends>5&&behind>5,`${ends} ${behind}`)
     })
     // Share of its intended area: no part folded over, crushed or blown up.
