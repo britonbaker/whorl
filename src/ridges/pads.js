@@ -516,8 +516,8 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  watch?.('flow',{fx,fy,a,b,dx,dy,shear,W,H})
  const own=was=>random?Math.floor(4294967296*random()):was
  if(random){
-  openSpacing(fx,fy,W,H,.03,.06)
-  scatterRidges(fx,fy,W,H,random,Math.round(vary(.7,1.3)*60*many),[.15*W,.18*H,.85*W,.86*H],3,20,3)
+  openSpacing(fx,fy,W,H,.03,.16)
+  scatterRidges(fx,fy,W,H,random,Math.round(vary(.7,1.3)*95*many),[.15*W,.18*H,.85*W,.86*H],3,20,3)
  }else branchPairs(fx,fy,W,H,3482+id,9,9)
  relaxPhase(a,b,fx,fy,W,69,watch&&(n=>watch('relax',{n,a,b,W,H})))
  // Unwrap locally around each cell's predicted frequency. Evaluate at
