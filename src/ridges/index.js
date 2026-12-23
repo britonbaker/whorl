@@ -376,6 +376,22 @@ async function solver(){
   try{return (await import(/* @vite-ignore */ name)).solve}catch{return null}
 }
 
+// The slow work, off the main thread, on no more workers at once than the
+// machine has cores to spare.
+let busy=0;const waiting=[]
+async function inWorker(job){
+  while(busy>=Math.max(1,(globalThis.navigator?.hardwareConcurrency??4)-1))await new Promise(go=>waiting.push(go))
+  const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
+  busy++
+  try{
+    return await new Promise((resolve,reject)=>{
+      worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data)
+      worker.onerror=e=>reject(Error(e.message||'Could not load ridge worker'))
+      worker.postMessage(job)
+    })
+  }finally{worker.terminate();busy--;waiting.shift()?.()}
+}
+
 // Bind once. Returns after the maps are grown; nothing runs per frame.
 // With no landmarks and no recognised rig, the landmarks, the part and the
 // side are solved from the mesh itself: pass whorl-solve's solve function
@@ -429,15 +445,10 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   // How many ridges start and stop on the way, and how much they wander, as a multiple of the usual.
   if(flow){const {ends=1,wander=1}=flow;if(!(ends>=0&&ends<=2&&wander>=0&&wander<=2))throw RangeError('flow.ends and flow.wander must be 0 to 2');flow={ends,wander}}
   Object.assign(profile,{patterns,ridgeSpacing,printSeed,flow})
-  const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
-  let result
-  try{
-    result=await new Promise((resolve,reject)=>{
-      worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data)
-      worker.onerror=e=>reject(Error(e.message||'Could not load ridge worker'))
-      worker.postMessage({side,profile,digits,resolution,palmLayer})
-    })
-  }finally{worker.terminate()}
+  const tiles=digits.length>5?3:2
+  // Every digit at once, each in a worker of its own, then the hand put together.
+  const grown=await Promise.all(digits.map(d=>inWorker({side,profile,digits:[d],resolution,rows:tiles,alone:true})))
+  const result=await inWorker({side,profile,digits,resolution,palmLayer,grown})
   if(g.hasAttribute('ridgeChart')||mesh.geometry!==g||mesh.material!==m)throw Error('Mesh changed during fit')
   const {packed,palm,width,height,info}=result
   const atlas=map(packed,width,height),cells=microMap()

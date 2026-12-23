@@ -86,12 +86,6 @@ export const STYLES={
 const GAIN=1.5,WRAP=[.8,1.7],SIDE=[1.05,1.5],PART=[1.1,.3,.085,.04],TAPER=[.24,.2,.85,2.6,.8]
 // How much of a soft ask falls away fast, beside the line. The rest is the long tail.
 const SHARE=.6
-// For a host that cuts its ridges on a line: two lines of one joint whose
-// clear strips would leave only a sliver of ridges between them share one
-// strip. Further apart than this (mm, with a soft change), three ridges
-// or more stand between them. A soft ask needs no such rule: each line
-// keeps its narrow core and the ridges between come out thinner.
-const MERGE=[2.8,3.2]
 
 const vec=p=>p?.isVector3?p.clone():new Vector3(...p)
 const dir=(a,b)=>b.clone().sub(a).normalize()
@@ -365,53 +359,42 @@ float creaseCarvedAsk(float d,float fw,float k){
 }`})()
 const pick=(styles,body)=>styles.map((style,i)=>`${i?'else ':''}if(kind<${f(i+.5)}){${body(style)}}`).join('\n        ')
 
-// The lines of one style. Each draws its groove and its cleft and asks
-// the ridges of another layer to give way. sN is the distance from line
-// N, cN how complete its ask is here.
-const lines=style=>{
-  const [width,edge,full,from=0]=style.part??PART,[core,near,far,reach,faint=1]=style.taper??TAPER,cleft=style.cleft??1,all=style.lines
-  // Neighbours along the digit, to join the strips of two that run close.
-  const order=all.map((_,n)=>n).sort((a,b)=>all[a][0]-all[b][0])
+// The lines of every style in use. Each draws its groove and its cleft and
+// asks the ridges of another layer to give way. One loop that reads its
+// numbers from a table: written out line by line this was most of the
+// time a browser took to build the shader.
+const lines=styles=>{
+  // No joints, or none with a line: a shader takes no empty table.
+  const most=Math.max(0,...styles.map(s=>s.lines.length));if(!most)return ''
+  const rows=styles.flatMap(s=>Array.from({length:most},(_,n)=>{
+    const l=s.lines[n];if(!l)return [[0,0,0,0],[0,0,0,0],[0,1,1,1]]
+    const [off,depth,bank,bow,broken=0]=l,[,,full,from=0]=s.part??PART,[core,near,far,reach,faint=1]=s.taper??TAPER,thin=depth<.3?.82:1
+    return [[off,depth,bank,bow],[broken,from,full,depth<.3?faint:1],[.5*core*thin,reach*thin,near*thin,far*thin]]}))
+  const table=k=>`vec4[${rows.length}](${rows.map(r=>`vec4(${r[k].map(f)})`)})`,each=v=>`float[${styles.length}](${styles.map(v).map(f)})`
   return `
-      float ${all.map((_,n)=>`s${n},c${n}`).join(',')};
-      ${all.map(([off,depth,bank,bow,broken=0],n)=>{
-        const thin=depth<.3?.82:1,half=.5*width*thin
-        return `{
-        float ph=seed*1.7+${f(n*2.1)},tilt=.045*sin(seed*3.1+${f(n)});
-        float a1=.31*arc/size+ph,a2=.83*arc/size+2.3*ph;
-        float s=q.z-(${f(off)}*size+${f(bow)}*arc*arc/size+tilt*arc+size*(.26*sin(a1)+.07*sin(a2)));
-        vec2 ds=dv-(${f(2*bow)}*arc/size+tilt+.0806*cos(a1)+.0581*cos(a2))*darc;
-        float d=${f(depth)}*deep${broken?`*(${f(1-broken)}+${f(broken)}*smoothstep(-.5,.5,sin(.21*arc/size+4.*ph)+.4*sin(.47*arc/size+7.*ph)))`:''};
-        ${style.round===false?'creaseWrinkle':'creaseLine'}(s,ds,d,${f(bank)}*size*wide,grad,fold);${cleft?`
-        creaseCleft(s,ds,arc,darc,${f(cleft)}*creaseCleftDepth(d)*slim,size,seed+${f(5.3*n)},grad);`:''}
-        s${n}=s;c${n}=${from>0?`smoothstep(${f(from)},${f(full)},d)`:`min(1.,d/${f(full)})`}*tail;
-        if(creaseTaper>.5){
+        const vec4 lineA[${rows.length}]=${table(0)},lineB[${rows.length}]=${table(1)},lineC[${rows.length}]=${table(2)};
+        const float lineCleft[${styles.length}]=${each(s=>s.cleft??1)},lineLoose[${styles.length}]=${each(s=>s.round===false?1:0)},lineEnd[${styles.length}]=${each(s=>s.end?s.end[1]:0)};
+        int which=int(kind+.5);
+        for(int n=0;n<${most};n++){
+          vec4 A=lineA[${most}*which+n],B=lineB[${most}*which+n],C=lineC[${most}*which+n];
+          if(A.y<=0.)break;
+          float fn=float(n),ph=seed*1.7+2.1*fn,tilt=.045*sin(seed*3.1+fn);
+          float a1=.31*arc/size+ph,a2=.83*arc/size+2.3*ph;
+          float s=q.z-(A.x*size+A.w*arc*arc/size+tilt*arc+size*(.26*sin(a1)+.07*sin(a2)));
+          vec2 ds=dv-(2.*A.w*arc/size+tilt+.0806*cos(a1)+.0581*cos(a2))*darc;
+          float d=A.y*deep*(1.-B.x+B.x*smoothstep(-.5,.5,sin(.21*arc/size+4.*ph)+.4*sin(.47*arc/size+7.*ph)));
+          if(lineLoose[which]>.5)creaseWrinkle(s,ds,d,A.z*size*wide,grad,fold);else creaseLine(s,ds,d,A.z*size*wide,grad,fold);
+          if(lineCleft[which]>0.)creaseCleft(s,ds,arc,darc,lineCleft[which]*creaseCleftDepth(d)*slim,size,seed+5.3*fn,grad);
           // Soft shoulders: the groove itself, then a long ramp for the
           // ridges to thin out along, level at both ends. Where the
           // shoulders of two lines overlap, the larger one counts.
-          float x=max(0.,abs(s)-${f(.5*core*thin)}*slim),fw=length(ds),t=min(1.,x/(${f(reach*thin)}*slim+fw)),v=x/(${f(near*thin)}*slim+fw),u=x/(${f(far*thin)}*slim+fw);
-          part=max(part,${f(depth<.3?faint:1)}*c${n}*(1.-t*t)*(1.-t*t)*(${f(SHARE)}/(1.+v*v)+${f(1-SHARE)}/(1.+u*u)));
-        }else{
-          // A clear strip. Its edge wanders, so the ridges do not all stop on one line.
-          float rag=${f(Math.min(1,half/.55))}*size*slim*(.2*sin(1.6*arc/size+1.3*seed+${f(n)})+.1*sin(4.3*arc/size+2.9*seed));
-          part=max(part,c${n}*(1.-smoothstep(${f(half)}*slim,${f(half+edge)}*slim+length(ds),abs(s+rag))));
-        }
-      }`}).join('\n      ')}
-      ${style.end?(([n,soft])=>`{
-        // The ridged skin ends at this line: past it, toward the root of
-        // the digit, the ridges are asked away; before it they sink into
-        // the line over a short soft ramp.
-        float x=clamp(s${n}/${f(soft)}/size,0.,1.);
-        part=max(part,min(1.,1.5*w)*(1.-x*x)*(1.-x*x));
-      }`)(style.end):''}
-      if(creaseTaper<.5){
-      ${order.slice(1).map((j,k)=>{
-        const i=order[k]
-        // Their spacing here, or on the whole if that is closer: two lines that
-        // are near neighbours share a strip all the way round.
-        return `part=max(part,min(c${i},c${j})*(1.-smoothstep(${f(MERGE[0])},${f(MERGE[1])},min(s${i}-s${j},${f(all[j][0]-all[i][0])}*size)))*step(0.,s${i})*step(0.,-s${j}));`}).join('\n      ')}
-      }
-    `
+          float c=(B.y>0.?smoothstep(B.y,B.z,d):min(1.,d/B.z))*tail;
+          float x=max(0.,abs(s)-C.x*slim),fw=length(ds),t=min(1.,x/(C.y*slim+fw)),v=x/(C.z*slim+fw),u=x/(C.w*slim+fw);
+          part=max(part,B.w*c*(1.-t*t)*(1.-t*t)*(${f(SHARE)}/(1.+v*v)+${f(1-SHARE)}/(1.+u*u)));
+          // The ridged skin ends at a wrist's first line: past it, toward
+          // the root, the ridges are asked away.
+          if(n==0&&lineEnd[which]>0.){float y=clamp(s/lineEnd[which]/size,0.,1.);part=max(part,min(1.,1.5*w)*(1.-y*y)*(1.-y*y));}
+        }`
 }
 
 // The joint loop, for the styles in use. It runs inside the fragment
@@ -456,7 +439,7 @@ export const jointGLSL=(styles,count)=>`
       float w=near*front*tail;
       if(w>.001){
         float deep=w*size*(1.+gain*load),wide=(1.+.35*load)*slim;
-        ${pick(styles,lines)}
+        ${lines(styles)}
         folds+=min(1.,fold)*min(1.,2.*w);
         shut+=min(1.,fold)*min(1.,2.*w)*clamp(load,0.,1.);
         creasePart=max(creasePart,creaseGrowth*part);

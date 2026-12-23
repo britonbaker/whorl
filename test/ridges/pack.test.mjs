@@ -12,6 +12,11 @@ const fit=(side,resolution=1)=>{
 const right=prepare(fit('right'))
 const TAU=2*Math.PI
 
+test('digits grown one at a time make the same hand, to the byte',()=>{
+  const field=fit('right'),grown=field.digits.map(d=>structuredClone(prepare({...field,digits:[d],rows:2,alone:true})))
+  assert.deepEqual(prepare({...field,grown}),right)
+})
+
 test('maps are deterministic and differ between hands',()=>{
   // The first commit of this repository proved the digit tiles byte-identical
   // to the Humanoit papillary source. They have since changed only where

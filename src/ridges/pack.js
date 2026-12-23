@@ -48,12 +48,30 @@ export function packPalm(packed,width,layer){
   }
 }
 
+const tileAt=(map,slot,row)=>{const wide=map.image.width,tile=wide/3;return (Math.floor(slot/3)*tile*8/7+row)*wide+slot%3*tile}
+function growAlone(map,{side,digits,profile}){
+  const info=grow(map,{side,digits,profile}),tile=map.image.width/3,high=tile*8/7,pixels=new Uint8Array(tile*high)
+  const [[slot,at]]=Object.entries(map.userData.fields)
+  for(let y=0;y<high;y++){const o=tileAt(map,+slot,y);pixels.set(map.image.data.subarray(o,o+tile),y*tile)}
+  return {slot:+slot,pixels,at,info:info[0]}
+}
+function gather(map,grown){
+  const tile=map.image.width/3,high=tile*8/7,fields=map.userData.fields={}
+  for(const {slot,pixels,at} of grown){fields[slot]=at;for(let y=0;y<high;y++)map.image.data.set(pixels.subarray(y*tile,(y+1)*tile),tileAt(map,slot,y))}
+  return grown.map(g=>g.info)
+}
+
 // Pack a single hand. In the digit tiles RG holds relief and local grain
 // and BA the height gradient. The palm ridges travel as a separate field.
+//
+// The digits owe nothing to each other and are most of the work. With
+// `alone` only the one digit given is grown; `grown` takes them back, in
+// the order of `digits`. The result is the same to the byte.
 export function prepare(field){
-  const {side,digits,profile,resolution=1,palmLayer}=field
-  const map=atlas(resolution,digits.length>5?3:2)
-  const info=grow(map,{side,digits,profile})
+  const {side,digits,profile,resolution=1,palmLayer,grown,alone}=field
+  const map=atlas(resolution,field.rows??(digits.length>5?3:2))
+  if(alone)return growAlone(map,field)
+  const info=grown?gather(map,grown):grow(map,{side,digits,profile})
   const {data,width,height}=map.image
   const {tile,row,col}=palmTile(width)
   const packed=new Uint8Array(width*height*4)

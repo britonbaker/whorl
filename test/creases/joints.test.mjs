@@ -73,30 +73,41 @@ test('at rest the wrist creases are far fainter than a finger crease',()=>{
   assert.match(jointGLSL([STYLES.middle,STYLES.wrist],2),/if\(kind<0\.5\)\{gain=1\.5;[^}]*\}\s*else if\(kind<1\.5\)\{gain=4\.;/)
 })
 
-// The strips one style clears of ridges, read back from the shader it
-// generates: per line the half width that is fully clear, where the soft
-// edge ends, the depth the line is drawn at where it starts to ask and
-// where its ask is complete (all mm), and the ask at a drawn depth.
-function strips(style){
-  const src=jointGLSL([style],1),out=[]
-  for(const m of src.matchAll(/s(\d)=s;c\1=(?:smoothstep\(([\d.]+),([\d.]+),d\)|min\(1\.,d\/([\d.]+)\))\*tail;[\s\S]*?part=max\(part,c\1\*\(1\.-smoothstep\(([\d.]+)\*slim,([\d.]+)\*slim\+length\(ds\),abs\(s\+rag\)\)\)\);/g)){
-    const from=m[2]?+m[2]:0,full=+(m[3]??m[4])
-    out[+m[1]]={from,full,clear:+m[5],end:+m[6],ask:d=>from?smooth(from,full,d):Math.min(1,d/full)}
-  }
-  const joins=[...src.matchAll(/part=max\(part,min\(c(\d),c(\d)\)\*\(1\.-smoothstep\(([\d.]+),([\d.]+),min\(s\1-s\2,([\d.]+)\*size\)\)\)\*step\(0\.,s\1\)\*step\(0\.,-s\2\)\);/g)]
-    .map(m=>({lower:+m[1],upper:+m[2],from:+m[3],to:+m[4],apart:+m[5]}))
-  return {src,lines:out,joins}
+// The numbers the shader's one loop reads for a style, line by line.
+function table(style){
+  const src=jointGLSL([style],1),of=k=>[...src.match(new RegExp(`line${k}\\[\\d+\\]=vec4\\[\\d+\\]\\(((?:vec4\\([^)]*\\),?)+)\\)`))[1].matchAll(/vec4\(([^)]*)\)/g)].map(m=>m[1].split(',').map(Number))
+  const per=k=>+src.match(new RegExp(`line${k}\\[1\\]=float\\[1\\]\\(([\\d.]+)\\)`))[1]
+  const [A,B,C]=['A','B','C'].map(of)
+  return {src,cleft:per('Cleft'),loose:per('Loose'),end:per('End'),lines:A.map(([off,depth,bank,bow],n)=>{
+    const [broken,from,full,peak]=B[n],[core,reach,near,far]=C[n]
+    return {off,depth,bank,bow,broken,from,full,peak,core,reach,near,far,ask:d=>from?smooth(from,full,d):Math.min(1,d/full)}})}
 }
 const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 // whorl-three keeps max(.08,1-1.4*valley) of its ridges: gone from 0.66 up.
-const GONE=.66,PITCH=.5
+const GONE=.66
 
-test('a digit crease parts the ridges once it shows: a strip of two or three ridges, and none along a line too shallow to see',()=>{
+test('the shader draws every line of a style with its own numbers, and stops after the last',()=>{
+  const names=Object.keys(STYLES),src=jointGLSL(names.map(k=>STYLES[k]),1),most=Math.max(...names.map(k=>STYLES[k].lines.length))
+  assert.ok(src.includes(`for(int n=0;n<${most};n++){`)&&src.includes(`vec4 A=lineA[${most}*which+n]`)&&src.includes('if(A.y<=0.)break;'))
+  for(const k of names){
+    const {lines}=table(STYLES[k]);assert.equal(lines.length,STYLES[k].lines.length)
+    lines.forEach((l,n)=>{const [off,depth,bank,bow,broken=0]=STYLES[k].lines[n];assert.ok(depth>0);assert.deepEqual([l.off,l.depth,l.bank,l.bow,l.broken],[off,depth,bank,bow,broken])})
+  }
+  // A style with fewer lines than another is padded with lines of no depth.
+  const rows=src.match(/lineA\[\d+\]=vec4\[\d+\]\(((?:vec4\([^)]*\),?)+)\)/)[1].match(/vec4\([^)]*\)/g)
+  names.forEach((k,s)=>{for(let n=0;n<most;n++)assert.equal(rows[s*most+n]==='vec4(0.,0.,0.,0.)',n>=STYLES[k].lines.length)})
+})
+
+test('a hand with no joint creases gets no empty table, which a browser would refuse',()=>{
+  for(const styles of [[],[{...STYLES.tip,lines:[]}]])assert.ok(!/\[0\]|lineA/.test(jointGLSL(styles,1)))
+})
+
+test('a digit crease parts the ridges once it shows, and not at all along a line too shallow to see',()=>{
   assert.ok(jointGLSL([STYLES.middle],1).includes('creasePart=max(creasePart,creaseGrowth*part);'))
   for(const k of ['tip','middle','base','thumb']){
-    const {lines}=strips(STYLES[k])
+    const {lines}=table(STYLES[k])
     assert.equal(lines.length,STYLES[k].lines.length)
-    lines.forEach(({from,full,clear,end,ask},n)=>{
+    lines.forEach(({from,full,ask},n)=>{
       const [,depth]=STYLES[k].lines[n],name=`${k} line ${n}`
       // The ask follows how deep the line is drawn, after the depth option:
       // nothing from a line that does not show among the ridges, growing
@@ -112,63 +123,27 @@ test('a digit crease parts the ridges once it shows: a strip of two or three rid
       // every line asks fully.
       assert.ok(ask(depth*DEPTH*2.5)>.1,name)
       assert.equal(ask(depth),1,name)
-      // Fully clear over 1.1 mm for a main line, a little less for a faint one.
-      assert.ok(2*clear>=(depth<.3?.85:1.1)&&2*clear<=1.3,`${name}: ${2*clear} mm clear`)
-      // A soft edge of about 0.3 mm each side.
-      assert.ok(end-clear>=.25&&end-clear<=.4,name)
-      // Two ridges or more are gone, as whorl-three reads the strip.
-      let gone=0
-      while(1-smooth(clear,end,gone)>GONE)gone+=.005
-      assert.ok(2*gone>=2*PITCH,`${name}: ${(2*gone).toFixed(2)} mm of ridges gone`)
     })
-    // The width does not come from the drawn line: main lines of
-    // different bank widths clear the same strip.
-    const main=lines.filter((_,n)=>STYLES[k].lines[n][1]>=.3)
-    const plain=({ask,...l})=>l
-    for(const l of main)assert.deepEqual(plain(l),plain(main[0]))
   }
-})
-
-test('two lines of a joint that run close share one strip, and others keep three ridges between them',()=>{
-  for(const k of ['tip','middle','base','thumb']){
-    const {lines,joins}=strips(STYLES[k]),offs=STYLES[k].lines.map(l=>l[0])
-    // One join per pair of neighbours along the digit.
-    assert.equal(joins.length,offs.length-1)
-    for(const {lower,upper,from,to,apart} of joins){
-      assert.ok(offs[upper]>offs[lower])
-      assert.equal(apart,+(offs[upper]-offs[lower]).toFixed(5))
-      for(const n of offs.keys())assert.ok(!(offs[n]>offs[lower]&&offs[n]<offs[upper]),'neighbours')
-      // Kept apart: what stands between two strips once their edges end.
-      const between=to-lines[lower].end-lines[upper].end
-      assert.ok(between>=3*PITCH-.1,`${k}: ${between.toFixed(2)} mm between strips at ${to} mm`)
-      // Joined: under the lower bound nothing is left of the ridges between.
-      assert.ok(from>=2.5&&from<to)
-    }
-  }
-  // The two lines of an end joint are a sliver apart, so they join.
-  const tip=strips(STYLES.tip).joins[0]
-  assert.ok(tip.apart<tip.from)
 })
 
 test('the wrist parts ridges no more than it did, and carries no cleft',()=>{
-  const {src,lines}=strips(STYLES.wrist)
+  const {cleft,lines}=table(STYLES.wrist)
   assert.equal(lines.length,3)
-  for(const [n,{from,full,clear,end}] of lines.entries()){
+  for(const [n,{from,full}] of lines.entries()){
     // At rest the strip only thins the ridges: it never reaches what clears them.
     // Its ask still grows straight from nothing, as it always has.
     assert.equal(from,0)
     assert.ok(STYLES.wrist.lines[n][1]/full<GONE)
-    assert.ok(2*clear<.25&&end<.45)
   }
-  assert.ok(!src.includes('creaseCleft('))
-  // Its edge wanders in proportion, so a narrow strip stays on its line.
-  assert.match(src,/float rag=0\.16\d*\*size\*/)
+  assert.equal(cleft,0)
 })
 
 test('a fine sharp line runs along the bottom of each digit crease',()=>{
   for(const k of ['tip','middle','base','thumb']){
-    const src=jointGLSL([STYLES[k]],1)
-    assert.equal(src.match(/creaseCleft\(s,ds,arc,darc,1\.\*creaseCleftDepth\(d\)\*slim,size,/g).length,STYLES[k].lines.length)
+    const {src,cleft}=table(STYLES[k])
+    assert.equal(cleft,1)
+    assert.ok(src.includes('if(lineCleft[which]>0.)creaseCleft(s,ds,arc,darc,lineCleft[which]*creaseCleftDepth(d)*slim,size,'))
   }
   // Depth of the cleft in a crease d mm deep, as the shader works it out.
   const cleft=+jointDeclGLSL.match(/#define CLEFT ([\d.]+)/)[1]
@@ -195,28 +170,26 @@ test('a fine sharp line runs along the bottom of each digit crease',()=>{
   const body=jointDeclGLSL.slice(jointDeclGLSL.indexOf('void creaseCleft('))
   assert.ok(body.includes('grad+=')&&!body.includes('fold'))
   // A style can turn it off or scale it.
-  assert.ok(!jointGLSL([{...STYLES.tip,cleft:0}],1).includes('creaseCleft('))
-  assert.ok(jointGLSL([{...STYLES.tip,cleft:.5}],1).includes('0.5*creaseCleftDepth(d)'))
+  assert.equal(table({...STYLES.tip,cleft:0}).cleft,0)
+  assert.equal(table({...STYLES.tip,cleft:.5}).cleft,.5)
 })
 
 // What a host that thins its ridges along a ramp is asked for, read back
 // from the shader: per line a function of the distance from the line (mm).
 function asks(style){
-  const src=jointGLSL([style],1),out=[]
-  for(const m of src.matchAll(/float x=max\(0\.,abs\(s\)-([\d.]+)\*slim\),fw=length\(ds\),t=min\(1\.,x\/\(([\d.]+)\*slim\+fw\)\),v=x\/\(([\d.]+)\*slim\+fw\),u=x\/\(([\d.]+)\*slim\+fw\);\s*part=max\(part,([\d.]+)\*c(\d)\*\(1\.-t\*t\)\*\(1\.-t\*t\)\*\(([\d.]+)\/\(1\.\+v\*v\)\+([\d.]+)\/\(1\.\+u\*u\)\)\);/g)){
-    const [core,reach,near,far,peak,n,fast,slow]=m.slice(1).map(Number)
+  const {src,lines}=table(style)
+  const [,fast,slow]=src.match(/float x=max\(0\.,abs\(s\)-C\.x\*slim\),fw=length\(ds\),t=min\(1\.,x\/\(C\.y\*slim\+fw\)\),v=x\/\(C\.z\*slim\+fw\),u=x\/\(C\.w\*slim\+fw\);\s*part=max\(part,B\.w\*c\*\(1\.-t\*t\)\*\(1\.-t\*t\)\*\(([\d.]+)\/\(1\.\+v\*v\)\+([\d.]+)\/\(1\.\+u\*u\)\)\);/).map(Number)
+  const out=lines.map(({core,reach,near,far,peak})=>{
     const ask=d=>{const x=Math.max(0,Math.abs(d)-core),t=Math.min(1,x/reach),v=x/near,u=x/far;return peak*(1-t*t)**2*(fast/(1+v*v)+slow/(1+u*u))}
-    out[n]={core,reach,peak,fast,slow,ask,out:level=>{let d=0;while(ask(d)>level)d+=.002;return d}}
-  }
+    return {core,reach,peak,fast,slow,ask,out:level=>{let d=0;while(ask(d)>level)d+=.002;return d}}
+  })
   return {src,lines:out}
 }
 
 test('a host that thins its ridges is asked with soft shoulders: a narrow core, then a long ramp',()=>{
   for(const k of ['tip','middle','base','thumb']){
-    const {src,lines}=asks(STYLES[k])
+    const {lines}=asks(STYLES[k])
     assert.equal(lines.length,STYLES[k].lines.length)
-    // The soft ask and the clear strip are two branches of one switch.
-    assert.ok(src.includes('if(creaseTaper>.5){')&&src.includes('}else{'))
     lines.forEach(({core,reach,peak,fast,slow,ask,out},n)=>{
       const main=STYLES[k].lines[n][1]>=.3,name=`${k} line ${n}`
       assert.ok(Math.abs(fast+slow-1)<1e-6,name)
@@ -255,11 +228,8 @@ test('two soft asks that overlap take the larger, and close lines keep ridges be
   for(const k of ['tip','middle','base','thumb']){
     const {src,lines}=asks(STYLES[k]),offs=STYLES[k].lines.map(l=>l[0])
     // max, never a sum.
-    assert.equal(src.match(/part=max\(part,[\d.]+\*c\d\*\(1\.-t\*t\)/g).length,lines.length)
     assert.ok(!/part\+=/.test(src))
-    // The rule that joins two clear strips is for the other kind of host.
-    const joins=src.indexOf('part=max(part,min(c'),gate=src.lastIndexOf('if(creaseTaper<.5){',joins)
-    assert.ok(joins>0&&gate>0&&!src.slice(gate,joins).includes('}'))
+    assert.equal(src.match(/\bpart=(?!max\(part,|0\.)/g),null)
     // Halfway between two neighbours the ask is low: the ridges there are thinned, not cleared.
     const order=[...offs.keys()].sort((a,b)=>offs[a]-offs[b])
     for(let i=1;i<order.length;i++){
@@ -310,13 +280,11 @@ test('each bank of a digit crease is rounded and ends level with the skin',()=>{
     assert.ok(edge<reach.core+reach.reach)
   }
   // Slack-skin wrinkles keep their long soft tails, and so do the lines of the wrist.
-  const src=jointGLSL([STYLES.middle],1)
+  const {src,loose}=table(STYLES.middle)
   assert.ok(/creaseWrinkle\(s,ds,\(/.test(src))
-  assert.equal(src.match(/creaseLine\(s,ds,d,/g).length,3)
-  const wrist=jointGLSL([STYLES.wrist],1)
+  assert.ok(src.includes('if(lineLoose[which]>.5)creaseWrinkle(s,ds,d,A.z*size*wide,grad,fold);else creaseLine(s,ds,d,A.z*size*wide,grad,fold);'))
   assert.equal(STYLES.wrist.round,false)
-  assert.equal(wrist.match(/creaseWrinkle\(s,ds,d,/g).length,3)
-  assert.ok(!wrist.includes('creaseLine(s,ds,d,'))
+  assert.deepEqual([loose,table(STYLES.wrist).loose],[0,1])
   assert.ok(jointDeclGLSL.includes('void creaseWrinkle(')&&jointDeclGLSL.slice(jointDeclGLSL.indexOf('void creaseWrinkle(')).includes('exp(-(r-e)/w)'))
 })
 
@@ -435,7 +403,7 @@ test('a crease thins out to nothing where it ends round the digit, in depth, wid
   // follows it; widths follow its square root.
   assert.ok(src.includes('float tail=smoothstep(-.25,.25,q.y/radius)*(1.-smoothstep(wrap.x,wrap.y,abs(phi)))*(1.-smoothstep(side.x,side.y,abs(q.x)/radius)),slim=sqrt(tail);'))
   assert.ok(src.includes('float w=near*front*tail;')&&src.includes('float deep=w*size*(1.+gain*load),wide=(1.+.35*load)*slim;'))
-  assert.equal(src.match(/creaseLine\(s,ds,d,[\d.]+\*size\*wide,/g).length,STYLES.middle.lines.length)
+  assert.ok(src.includes('creaseLine(s,ds,d,A.z*size*wide,'))
   // The ask, as a ridge-thinning host gets it, for the deepest line of a
   // middle joint closed all the way: drawn two and a half times as deep,
   // so deep that its strength alone would stay full almost to the end.

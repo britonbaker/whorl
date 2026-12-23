@@ -267,6 +267,8 @@ test('the ridged skin of a palm ends at the first wrist crease',()=>{
   // Past the line nearest the palm the ridges are asked away; before it
   // they sink into it. No other style ends the ridged skin.
   assert.deepEqual(STYLES.wrist.end,[0,1.4])
-  assert.match(jointGLSL([STYLES.wrist],1),/float x=clamp\(s0\/1\.4\/size,0\.,1\.\);\s*part=max\(part,min\(1\.,1\.5\*w\)\*\(1\.-x\*x\)\*\(1\.-x\*x\)\);/)
-  for(const name of ['tip','middle','base','thumb','toe','ball'])assert.ok(!jointGLSL([STYLES[name]],1).includes('The ridged skin ends'),name)
+  const ends=name=>+jointGLSL([STYLES[name]],1).match(/lineEnd\[1\]=float\[1\]\(([\d.]+)\)/)[1]
+  assert.ok(jointGLSL([STYLES.wrist],1).includes('if(n==0&&lineEnd[which]>0.){float y=clamp(s/lineEnd[which]/size,0.,1.);part=max(part,min(1.,1.5*w)*(1.-y*y)*(1.-y*y));}'))
+  assert.equal(ends('wrist'),1.4)
+  for(const name of ['tip','middle','base','thumb','toe','ball'])assert.equal(ends(name),0,name)
 })

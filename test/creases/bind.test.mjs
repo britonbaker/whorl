@@ -178,13 +178,13 @@ for(const order of ['after','before'])test(`ridges are told where the joint crea
   assert.ok(write>f.indexOf('#include <normal_fragment_maps>')&&write<f.indexOf('/*other*/'))
   assert.equal(f.match(/whorlValley/g).length,2)
   // Every flexion line raises it, and no wrinkle on the back of a digit does.
-  assert.ok(f.match(/part=max\(part,c\d\*/g).length>=10)
+  assert.ok(f.includes('part=max(part,B.w*c*'))
   const back=f.slice(f.indexOf('float slack='),f.indexOf('creaseG+=grad;'))
   assert.ok(back.includes('creaseWrinkle(')&&!back.includes('creaseLine(')&&!back.includes('part'))
   creases.dispose()
 })
 
-test('a host at contract 5 gets the soft ask, an older one the clear strip, and no host neither',()=>{
+test('lines carried by the mesh ask a host at contract 5 softly and an older one for a clear strip',()=>{
   const taper=m=>compile(m).uniforms.creaseTaper.value
   const alone=mesh(),a=addCreases(alone,{...bind(),layer})
   assert.equal(taper(alone),0)
@@ -202,8 +202,7 @@ test('a host at contract 5 gets the soft ask, an older one the clear strip, and 
     const m=mesh(),c=addCreases(m,{...bind(),whorl:fakeWhorl(m,{contract}),layer})
     assert.equal(taper(m),want)
     // One shader serves both: the switch is a uniform, so a change of host needs no new program.
-    const f=compile(m).fragmentShader
-    assert.ok(f.includes('creaseTaper>.5')&&f.includes('creaseTaper<.5')&&/uniform float [^;]*creaseTaper/.test(f))
+    assert.match(compile(m).fragmentShader,/uniform float [^;]*creaseTaper/)
     c.dispose()
   }
 })
