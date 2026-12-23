@@ -72,11 +72,15 @@ Anything you give a layer wins over it. Clones of one model share a print
 unless each has a `name` or a `print`. Whorl does not change the shape of the
 hand, and does not draw dirt, calluses, hair or nails.
 
-## 5. When the pose changes (optional)
+## 5. When the pose changes
 
 ```js
-whorl.update(deltaSeconds)   // folds deepen as the hand closes
+whorl.update()               // once, after posing a hand that then stays still
+whorl.update(deltaSeconds)   // every frame, after `mixer.update`, on a moving hand: folds ease in and out
 ```
+
+This only deepens the folds as the hand closes. Prints and skin follow the
+bones without it, so leave it out if nothing moves.
 
 ## 6. Check your work
 
@@ -97,8 +101,22 @@ anything else that moves the camera, such as OrbitControls. Other parts of the
 body can still pass in front. In a fist the pads face the palm, so open the
 hand first.
 
-Put a light off to one side: `light.position.copy(a.position).addScaledVector(a.normal, 300 * a.mm).addScaledVector(a.up, 300 * a.mm)`,
-where `a` is what `aim` returned. Then check:
+Ridges need a light from the side, or a close-up is dark or flat:
+
+```js
+const light = new THREE.DirectionalLight(0xffffff, 3)
+scene.add(light, light.target)
+const a = hand.aim(camera, 'index')
+light.position.copy(a.position).addScaledVector(a.normal, 300 * a.mm).addScaledVector(a.up, 300 * a.mm)
+light.target.position.copy(a.position)
+```
+
+To go back to a wide view, `const wide = camera.clone()` before the first
+`aim`, then `camera.copy(wide, false)`, `camera.updateProjectionMatrix()` and turn
+the controls on again. `aim` changes `camera.up` and `camera.near` as well as
+the position, so moving the camera back is not enough.
+
+Then check:
 
 - On `index`, about 50 ridges from top to bottom of the view, curving around a loop, whorl or arch. More on a child, about 30 on `stylized`.
 - On `palm`, palm lines and a fold at each finger joint. Ridges are too fine to see from here, and fade out on purpose.

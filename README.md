@@ -43,7 +43,7 @@ await addWhorl(character, {age: 78, skin: {freckles: .3}}) // in years: skin, ri
 await addWhorl(character, {ridges: false})          // leave a layer out: here, palm lines and no prints
 await addWhorl(character, {ridges: {resolution: 2}}) // close-ups
 whorl.growth = t                                     // 0 bare to 1 whole, to show them grow
-whorl.update()                                       // after posing: folds deepen as the hand closes
+whorl.update()                                       // after posing: folds deepen as the hand closes. Pass seconds to ease them
 whorl.hands[0].skin.dryness = .6                     // most skin settings change at once
 whorl.hands[0].aim(camera, 'index')                  // look straight at a fingertip, or 'palm', or 'back'
 whorl.notes                                          // anything left out, and why
