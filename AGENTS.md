@@ -29,7 +29,7 @@ worker, so do not block the first frame on it.
 
 - If it says no hands were found or a joint is missing, the rig has other names or too few finger bones. Pass the hand mesh alone with points in its own rest space: `addWhorl(handMesh, {side: 'right', landmarks: {wrist, tips: [thumb, index, middle, ring, little], normal}})`. `normal` points out of the palm.
 - If prints land on the back of the hand, `side` or `normal` is wrong.
-- Give each character its own print: `{print: 'W-0421'}`, 0 to 9999.
+- Each character gets its own prints, the same on every load; `whorl.print` is its ID. Copies of one model share them, so in a crowd name each one: `{print: printFor('player-42')}`, with `printFor` imported from `whorl-three`.
 
 ## 4. When the pose changes (optional)
 

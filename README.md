@@ -18,13 +18,14 @@ npm install whorl-three
 ```
 
 ```js
-import {addWhorl} from 'whorl-three'
+import {addWhorl, printFor} from 'whorl-three'
 
 const whorl = await addWhorl(character)   // a loaded, rigged character
 ```
 
 That finds both hands by their bone names, even when the whole body is one
-mesh, and gives each its own prints. `whorl.dispose()` puts everything back.
+mesh. Each character gets prints of its own, the same ones every time it loads.
+`whorl.dispose()` puts everything back.
 
 ## What it adds
 
@@ -33,7 +34,8 @@ mesh, and gives each its own prints. `whorl.dispose()` puts everything back.
 - **Palm color.** Palms are paler than the backs of hands, and the darker the skin, the bigger the difference. Skipped when your model has a skin texture.
 
 ```js
-await addWhorl(character, {print: 'W-0421'})        // a person, by ID: 0 to 9999
+await addWhorl(character, {print: 'W-7K3FQ2M9'})    // a person, by ID (whorl.print says which)
+await addWhorl(character, {print: printFor('ana')}) // or by name: a player, an extra in a crowd
 await addWhorl(character, {side: 'right'})          // one hand
 await addWhorl(character, {tone: false})            // leave a layer out
 await addWhorl(character, {ridges: {resolution: 2}}) // close-ups
@@ -72,6 +74,8 @@ ends or splits, as on real skin.
 - Fingers need bones: three per finger, named the usual way (Mixamo, VRM, Rigify, Epic). Hands with fewer bones need `landmarks`.
 - It is shading. The outline of the hand does not change.
 - Phones have not been tested.
+- Every print is made up. There is no way to load a real one, and please don't use Whorl to pass for someone or to get past a scanner.
+- A new version can change what an ID looks like. Fix the version if a character's prints must stay the same.
 - How light a palm gets comes from measurements of 15 people. Its hue is set by eye. Pass `palm: '#...'` to choose your own.
 
 Tried on the Mixamo characters that come with the Three.js examples,

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {printId,parsePrint,SPACINGS,spacingFor} from '../../src/ridges/print.js'
+import {printId,parsePrint,printFor,PEOPLE,stream,SPACINGS,spacingFor} from '../../src/ridges/print.js'
 
 test('named ridge spacings stay inside what a print ID can hold',()=>{
   for(const [name,value] of Object.entries(SPACINGS)){
@@ -24,10 +24,19 @@ test('a print ID round-trips and says only what is not the default',()=>{
   assert.equal(printId({printSeed:421,ridgeSpacing:1.15}),'W-0421-s115')
   assert.equal(printId({printSeed:7,patterns:['whorl','loop','arch','reverse','loop']}),'W-0007-wlarl')
   assert.equal(printId({printSeed:7,patterns:['auto','auto','auto','auto','auto']}),'W-0007')
-  for(const id of ['W-0000','W-0421','W-9999-s070','W-0421-s115-wlarl','W-0003-xxwxx'])assert.equal(printId(parsePrint(id)),id)
+  for(const id of ['W-0000','W-0421','W-9999-s070','W-0421-s115-wlarl','W-0003-xxwxx','W-7K3FQ2M9','W-ZZZZZZZZ-s115-wlarl'])assert.equal(printId(parsePrint(id)),id)
   assert.deepEqual(parsePrint(' w-42 '),{printSeed:42,ridgeSpacing:1})
-  for(const bad of ['','0421','W-12345','W-0421-s300','W-0421-zzzzz','W-0421-wlarlwlarl'])assert.throws(()=>parsePrint(bad),RangeError,bad)
+  for(const bad of ['','0421','W-12345','W-7K3FQ2MU','W-0421-s300','W-0421-zzzzz','W-0421-wlarlwlarl'])assert.throws(()=>parsePrint(bad),RangeError,bad)
   assert.throws(()=>printId({printSeed:1.5}),RangeError)
+  assert.throws(()=>printId({printSeed:PEOPLE}),RangeError)
+  assert.equal(parsePrint('w-ooooo9ol').printSeed,parsePrint('W-00000901').printSeed)
+  assert.equal(parsePrint('W-ZZZZZZZZ').printSeed,PEOPLE-1)
+  // A name is a person: the same one each time, and no two alike.
+  assert.equal(printFor('player-42'),printFor('player-42'))
+  assert.equal(new Set(Array.from({length:20000},(_,i)=>printFor('player-'+i))).size,20000)
+  assert.match(printFor('Zoë 🙂'),/^W-[0-9A-HJKMNP-TV-Z]{8}$/)
+  // People whose IDs differ only past the first 32 bits still differ.
+  assert.notEqual(stream(5)(),stream(5+2**32)())
   assert.throws(()=>printId({patterns:['spiral']}),RangeError)
 })
 

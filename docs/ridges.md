@@ -88,9 +88,9 @@ vertices belong to it.
 | `side` | `'right'` | `'left'` or `'right'`. When the solver finds the landmarks, it finds this too. |
 | `unitsPerMM` | `0.001` | Mesh units per millimetre. `0.001` is metres, `1` is millimetres. |
 | `resolution` | `1` | `2` for close-ups of the fingertips. Four times the texture memory. |
-| `print` | none | A print ID such as `'W-0421'`. Sets the three options below; any of them given outright wins. |
+| `print` | none | A print ID such as `'W-0421'` or `'W-7K3FQ2M9'`. Sets the three options below; any of them given outright wins. |
 | `patterns` | automatic | One per digit: `'loop'`, `'reverse'`, `'whorl'`, `'arch'` or `'auto'`. |
-| `printSeed` | `0` | 0 to 9999. A different person: the seed also picks each digit's pattern. Seed 0 is one fixed hand. |
+| `printSeed` | `0` | 0 to 1,099,511,627,775. A different person: the seed also picks each digit's pattern. Seed 0 is one fixed hand. |
 | `ridgeSpacing` | `1` | 0.7 to 2.5, ridge pitch relative to an adult hand, or a name: `'child'`, `'fine'`, `'average'`, `'broad'`, `'sized'`. See [Ridge spacing](#ridge-spacing). |
 | `finish` | `0.85` | 0 to 1. How much the skin's roughness and tone vary. |
 | `smooth` | `1` | 0 to 1. How far the material's own normal-map detail is flattened under the prints. See below. |
@@ -137,16 +137,29 @@ whorl.print   // 'W-0421'
 | ID | Means |
 | --- | --- |
 | `W-0421` | Seed 421. The seed picks a loop, whorl or arch for each digit, at odds that roughly follow how often each turns up on that finger in people. |
+| `W-7K3FQ2M9` | The same for seeds past 9999: eight letters and digits, a trillion people in all. |
 | `W-0421-s115` | The same person with ridges 15% further apart. |
 | `W-0421-wlarl` | Patterns given outright, thumb first: `w` whorl, `l` loop, `r` reverse loop, `a` arch, `x` automatic. |
 
-`printId(options)` and `parsePrint(id)` convert both ways. The same ID gives
+`printFor('player-42')` gives the ID that belongs to a name, the same one every
+time. `printId(options)` and `parsePrint(id)` convert both ways. The same ID gives
 the same person on either hand and on any mesh; the left and right hands
 of one ID differ, as a person's do. `npm run sheet` renders a contact
 sheet of IDs to `shots/sheet/people.png`.
 
 An ID is only stable within a version of Whorl while it is in alpha: a
 change to the generator changes what every ID looks like.
+
+### How different two people are
+
+We grew the right hands of 1,000 people and compared the fingertips with an
+open-source fingerprint matcher, [SourceAFIS](https://sourceafis.machinezoo.com).
+The same finger pressed again, turned, shifted and with noise added, scored 205
+or more (400 tried). In 2.5 million comparisons of the same finger on two
+different people, the highest score was 66. The matcher's usual cutoff is 40, and 1 comparison in
+1,568 passed it; on real prints its author expects about 1 in 10,000. So
+people here are plainly different, though not yet as different as real ones.
+Only fingertips were tested, not palms.
 
 ### Ridge spacing
 

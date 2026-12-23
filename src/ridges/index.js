@@ -3,10 +3,10 @@ import {fitHand,palmCoords,palmPoint} from './fit.js'
 import {fromTips,detectHand,rigLandmarks,footLandmarks} from './landmarks.js'
 import {grainTile} from './grain.js'
 import {packPalm,palmTile,readLayer} from './pack.js'
-import {printId,parsePrint,SPACINGS,spacingFor} from './print.js'
+import {printId,parsePrint,printFor,SPACINGS,spacingFor} from './print.js'
 import {PARTS,partFor} from './parts.js'
 import {span} from './pads.js'
-export {fitHand,palmCoords,palmPoint,fromTips,detectHand,rigLandmarks,footLandmarks,readLayer,printId,parsePrint,SPACINGS,PARTS,partFor}
+export {fitHand,palmCoords,palmPoint,fromTips,detectHand,rigLandmarks,footLandmarks,readLayer,printId,parsePrint,printFor,SPACINGS,PARTS,partFor}
 
 // Where a point lies on its digit's chart, in atlas coordinates. Skin just
 // past the print's edge has a place too, though no print: coordinates that

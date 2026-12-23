@@ -1,3 +1,4 @@
+import {stream,PEOPLE} from './print.js'
 import {tipShape} from './plate.js'
 import {sweep,union,unit,ramp} from './volume.js'
 import {partNamed} from './parts.js'
@@ -363,39 +364,108 @@ function branchPairs(fx,fy,w,h,seed,count,r){
    }
  }
 }
-function solve(p,id,slope,K,pattern,spacing,identity,watch){
+// Slow waves that wander over the skin, a few to each person.
+const waves=(random,n,size,lo,hi)=>{
+ const w=Array.from({length:n},()=>{const a=TAU*random(),k=lo+(hi-lo)*random();return [k*Math.cos(a),k*Math.sin(a),TAU*random(),size*(.5+random())]})
+ return (x,y)=>{let s=0;for(const [u,v,p,h] of w)s+=h*Math.sin(u*x+v*y+p);return s}
+}
+// Where ridges fan out, either new ones start or the spacing opens. Skin
+// does some of both. Left alone, a flow alone decides where new ridges
+// start: evenly spread, all pointing away from the core, much the same on
+// everyone. So let the spacing take up what it can: find the smooth change
+// of spacing s for which the field (1+s)f closes round each cell, held near
+// zero by `stiff` (one over the distance in cells it may build up over).
+function openSpacing(fx,fy,W,H,stiff,most){
+ const N=W*H,row=[],at=[]
+ const same=(k,l)=>fx[k]*fx[l]+fy[k]*fy[l]<0?-1:1
+ for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){
+  const k=y*W+x,r=k+1,d=k+W,q=d+1,A=same(k,r),B=same(k,d),C=same(k,q)
+  // Round a core or a delta the line comes back reversed: leave those.
+  if(A*same(r,q)!==C||B*same(d,q)!==C)continue
+  const f=.5/Math.max(.001,Math.hypot(fx[k],fy[k]))
+  at.push(k)
+  row.push(f*(fx[k]-fy[k]),f*A*(fx[r]+fy[r]),-f*B*(fx[d]+fy[d]),f*C*(fy[q]-fx[q]))
+ }
+ const M=at.length,near=[0,1,W,W+1],s=new Float64Array(N),r=s.slice(),z=s.slice(),e=new Float64Array(M),l2=stiff*stiff
+ const turn=v=>{for(let i=0;i<M;i++){let c=0;for(let n=0;n<4;n++)c+=row[4*i+n]*v[at[i]+near[n]];e[i]=c}}
+ const back=(out,sign)=>{for(let i=0;i<M;i++)for(let n=0;n<4;n++)out[at[i]+near[n]]+=sign*row[4*i+n]*e[i]}
+ turn(s.map(()=>1));back(r,-1)
+ const d=r.slice();let rr=r.reduce((t,v)=>t+v*v,0)
+ for(let n=0;n<60&&rr>1e-9;n++){
+  turn(d);z.fill(0);back(z,1);let dz=0
+  for(let k=0;k<N;k++){z[k]+=l2*d[k];dz+=d[k]*z[k]}
+  const a=rr/dz;let next=0
+  for(let k=0;k<N;k++){s[k]+=a*d[k];r[k]-=a*z[k];next+=r[k]*r[k]}
+  const b=next/rr;rr=next
+  for(let k=0;k<N;k++)d[k]=r[k]+b*d[k]
+ }
+ for(let k=0;k<N;k++){const g=1+most*Math.tanh(s[k]/most);fx[k]*=g;fy[k]*=g}
+}
+// Ridges that start in one place and stop in another, anywhere and either
+// way round, `lo` to `hi` cells long. Their ends keep `apart` cells clear of
+// each other: ends that crowd leave a smudge.
+function scatterRidges(fx,fy,W,H,random,count,[x0,y0,x1,y1],lo,hi,apart){
+ const ends=[],clear=(x,y)=>ends.every(e=>Math.hypot(e[0]-x,e[1]-y)>apart)
+ for(let i=0,tries=0;i<count&&tries<count*8;tries++){
+  const x=x0+(x1-x0)*random(),y=y0+(y1-y0)*random(),k=Math.floor(x)+W*Math.floor(y)
+  const half=.5*lo*Math.pow(hi/lo,random())/Math.max(.001,Math.hypot(fx[k],fy[k])),sign=random()<.5?-1:1
+  const dx=fy[k]*half,dy=-fx[k]*half,r=8+1.8*Math.hypot(dx,dy)
+  if(!clear(x+dx,y+dy)||!clear(x-dx,y-dy))continue
+  ends.push([x+dx,y+dy],[x-dx,y-dy]);i++
+  for(let v=Math.max(0,Math.ceil(y-r));v<Math.min(y+r,H);v++)for(let u=Math.max(0,Math.ceil(x-r));u<Math.min(x+r,W);u++){
+   const l=v*W+u,a=u-x,b=v-y,g=sign*(fx[k]*fx[l]+fy[k]*fy[l]<0?-1:1)*(1-ramp(.6*r,r,Math.hypot(a,b)))
+   const p=g/((a-dx)**2+(b-dy)**2+.32),q=g/((a+dx)**2+(b+dy)**2+.32)
+   fx[l]+=(b+dy)*q-(b-dy)*p
+   fy[l]+=(a-dx)*p-(a+dx)*q
+  }
+ }
+}
+// identity 0 is the reference hand, whose shape is written out here. Anyone
+// else has a flow of their own: where the core lies and how it tilts, how
+// far off the deltas are, how wide the ridges run and how they wander. Ridges
+// end where the flow leaves no room for them, so people who shared a flow
+// would share endings, and a fingerprint matcher would take them for one.
+function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  const TW=(W-1)*K,TH=(H-1)*K
  const P=chart(p),a=blank(),b=blank(),fx=blank(),fy=blank(),dx=blank(),dy=blank(),shear=blank()
- const pitch=p.pitch[id]*spacing
+ const random=identity?stream(identity,id,extra):null,vary=(lo,hi,was)=>random?lo+(hi-lo)*random():was
+ const pitch=p.pitch[id]*spacing*(random?.94+.12*stream(identity,90)():1)*vary(.96,1.04,1)
  const auto=pattern==='auto',hand=id<5?1:-1
  const whorl=auto?[0,3,7].includes(id):pattern==='whorl'
  const arch=auto?[4,8].includes(id):pattern==='arch'
  const loop=!arch&&!whorl&&(p.d===1||!auto)
- const skew=Math.sin(id*27.9+.8+identity*2.39996)
- const cx=p.d===1?hand*2.25*p.R:(skew*.94+hand*.62)*p.R,cy=p.d===1?p.total*.735-p.start:p.len*(.59+.063*skew)
- let seed=(53917+id*373891+Math.imul(identity,104729))>>>0
+ const skew=vary(-1,1,Math.sin(id*27.9+.8))
+ const cx=(p.d===1?hand*2.25:skew*.94+hand*.62)*p.R+vary(-1.2,1.2,0)*p.R,cy=(p.d===1?p.total*.735-p.start:p.len*(.59+.063*skew))+vary(-.11,.11,0)*p.len
+ const tilt=vary(-.3,.3,0),tc=Math.cos(tilt),ts=Math.sin(tilt)
+ const A=[vary(.2,.85,.59),vary(.19,.33,.255),vary(.005,.016,.009)]
+ const apart=vary(.35,2.1,1.14),way=vary(-1.1,1.1,0),ax=apart*Math.cos(way),ay=apart*Math.sin(way)
+ const D=[vary(4.2,6.8,5.35),vary(4.1,7.2,5.4),vary(4.2,6.8,5.35),vary(4.1,7.2,5.4)]
+ const L=[vary(-.1,.25,.07),vary(.35,.72,.56),vary(4.9,8.4,6.4),vary(3.9,7.8,5.9),vary(.18,.55,.38),vary(.14,.42,.33)]
+ const wander=random&&waves(random,6,.075,.12,.5),swell=random&&waves(random,5,.03,.15,.8)
+ let seed=(53917+id*373891)>>>0
  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
   const k=i+j*W,[u,h,v]=metric(P,k,i===0?left:i===W-1?right:middle,j===0?lower:j===H-1?upper:center)
   dx[k]=u;dy[k]=v;shear[k]=h
   const x=span*(i/(W-1)-.5)*7*p.R,t=p.total*j/(H-1)-p.start
-  const X=(x-cx)/p.R,Y=(t-cy)/p.R
+  const X0=(x-cx)/p.R,Y0=(t-cy)/p.R,X=X0*tc+Y0*ts,Y=Y0*tc-X0*ts
   // Half-index core / delta pairs determine the unoriented tangent line.
   let angle=0
-  if(arch)angle=-.59*Math.sin(X*.255)*Math.exp(-Y*Y*.009)
+  if(arch)angle=-A[0]*Math.sin(X*A[1])*Math.exp(-Y*Y*A[2])
   else{
-   const pair=sign=>Math.atan2(Y,X-sign*(whorl?1.14:0))-Math.atan2(Y+5.4,X-sign*5.35)
+   const pair=sign=>Math.atan2(Y-(whorl?sign*ay:0),X-(whorl?sign*ax:0))-Math.atan2(Y+D[sign>0?1:3],X-sign*D[sign>0?0:2])
    angle=.5*(whorl?pair(1)+pair(-1):pair(id===1?-hand:hand))
   }
   if(loop){
    // A single core/delta pair. The anisotropic core draws out the
    // recurve. The opposite winding returns to horizontal at the shaft.
    const sign=hand*(pattern==='reverse'?-1:1)
-   const x0=X+.07*sign*Y
-   const core=Math.atan2(Y,x0*(1-.56*ramp(2,-3,Y)))
-   const delta=Math.atan2(Y+6.4,X+sign*5.9)
-   const a=.5*(core-delta)-sign*.38*Math.exp(-.014*(X*X+Y*Y))
-   angle=a+.33*Math.sin(2*a)*Math.exp(-.022*(X*X+Y*Y))
+   const x0=X+L[0]*sign*Y
+   const core=Math.atan2(Y,x0*(1-L[1]*ramp(2,-3,Y)))
+   const delta=Math.atan2(Y+L[2],X+sign*L[3])
+   const a=.5*(core-delta)-sign*L[4]*Math.exp(-.014*(X*X+Y*Y))
+   angle=a+L[5]*Math.sin(2*a)*Math.exp(-.022*(X*X+Y*Y))
   }
+  angle+=tilt
   // Over the end the ridges do not close in rings around the cap's pole.
   // They run on from side to side, one behind the other, up to the nail:
   // cut the cap with planes that all hold one line across the finger, at
@@ -408,6 +478,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch){
   const onPad=ramp(-.33*p.len,.33*p.len,t)*(1-ramp(p.end,p.end+p.cap*1.25,t))
   let turn=.072*Math.sin(t*.29+id)+.10*hand+.055*skew
   turn+=.026*Math.sin(.91*x+.37*t+id)+.037*Math.sin(.44*x-.83*t)
+  if(wander)turn+=wander(x,t)*onPad
   turn+=slope*(1-onPad)
   // Blend in doubled angles to avoid a seam at the branch cut.
   const w=onPad*(1-ramp(p.d===1?10:7,p.d===1?17:15,Math.abs(X)))
@@ -416,14 +487,18 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch){
   // pixels. Integrate before relaxation to keep bifurcations connected.
   const drift=.041*Math.sin(.53*t+.27*x+id)+.026*Math.sin(.86*x-.32*t+skew)
     +.014*Math.sin(1.39*t+.75*x+id*2.3)
-  const f=TAU/pitch*(1+drift+.021*Math.sin(.7*x+1.12*t+identity))
+  const f=TAU/pitch*(1+drift+(swell?swell(x,t):.021*Math.sin(.7*x+1.12*t)))
   fx[k]=-Math.sin(angle)*f*u;fy[k]=(Math.cos(angle)*v-Math.sin(angle)*h)*f
-  seed=(Math.imul(seed,1664525)+1013904223)>>>0
-  const noise=seed*(TAU/4294967296)
+  if(!random)seed=(Math.imul(seed,1664525)+1013904223)>>>0
+  const noise=random?TAU*random():seed*(TAU/4294967296)
   a[k]=Math.cos(noise);b[k]=Math.sin(noise)
  }
  watch?.('flow',{fx,fy,a,b,dx,dy,shear,W,H})
- branchPairs(fx,fy,W,H,3482+id+identity,9,9)
+ const own=was=>random?Math.floor(4294967296*random()):was
+ if(random){
+  openSpacing(fx,fy,W,H,.03,.24)
+  scatterRidges(fx,fy,W,H,random,Math.round(vary(.7,1.3)*60),[.15*W,.18*H,.85*W,.86*H],3,20,3)
+ }else branchPairs(fx,fy,W,H,3482+id,9,9)
  relaxPhase(a,b,fx,fy,W,69,watch&&(n=>watch('relax',{n,a,b,W,H})))
  // Unwrap locally around each cell's predicted frequency. Evaluate at
  // subcell resolution so texture density never determines physical pitch.
@@ -445,7 +520,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch){
   }
   cells.phi[k]=phi;cells.U[k]=U;cells.V[k]=V;cells.C[k]=C
  }
- const ends=findEndings(W,H,cells,fx,fy,3+id+identity*7)
+ const ends=findEndings(W,H,cells,fx,fy,own(3+id)|0)
  watch?.('endings',{ends,W,H})
  raster(pixels,W,H,K,cells,(phase,u,t)=>{
   // Vary ridge width without moving its centre or breaking phase.
@@ -454,7 +529,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch){
   return wave[Math.floor((phase+grain+width*Math.sin(phase))*4096/TAU)&4095]
  },ends)
  watch?.('ridges',{pixels:pixels.slice(),width:TW,height:TH})
- const pores=sweat(pixels,dx,dy,shear,id+identity*11,K)
+ const pores=sweat(pixels,dx,dy,shear,own(id),K)
  watch?.('pores',{pixels,width:TW,height:TH})
  for(const value of pixels)hash=Math.imul(hash^value,16777619)
  values.sort((a,b)=>a-b)
@@ -470,10 +545,8 @@ export function atlas(resolution=1,rows=2){
 // Which pattern each digit gets when none is asked for. Seed 0 keeps one
 // fixed hand. Any other seed draws each digit's pattern at the part's
 // odds (src/parts.js).
-export function pickPattern(seed,id,odds=partNamed().odds){
- let h=Math.imul(seed+1,2654435761)^Math.imul(id+1,2246822519)
- h=Math.imul(h^h>>>15,2246822519);h=Math.imul(h^h>>>13,3266489917)
- const r=((h^h>>>16)>>>0)/4294967296,[whorl,arch,reverse]=odds[id%5]
+export function pickPattern(seed,id,odds=partNamed().odds,extra=0){
+ const r=stream(seed,id+20,extra)(),[whorl,arch,reverse]=odds[id%5]
  return r<whorl?'whorl':r<whorl+arch?'arch':r<whorl+arch+reverse?'reverse':'loop'
 }
 // Grow one digit and hand over every step on the way, for showing how a
@@ -490,23 +563,24 @@ export function grow(texture,field){
  const TW=texture.image.width/3,TH=TW*8/7,K=TW/(W-1)
  const spacing=field.profile.ridgeSpacing??1,identity=field.profile.printSeed??0
  if(!Number.isFinite(spacing)||spacing<.7||spacing>2.5)throw RangeError('Ridge spacing must be 0.7 to 2.5')
- if(!Number.isInteger(identity)||identity<0||identity>9999)throw RangeError('Print seed must be 0 to 9999')
+ if(!Number.isInteger(identity)||identity<0||identity>=PEOPLE)throw RangeError('Print seed must be a whole number below '+PEOPLE)
  const info=[],keys=texture.userData.keys??=[],fields=texture.userData.fields={},dst=texture.image.data
  let dirty=false
  for(const digit of field.digits){
   const p=padShape(digit,field.profile),d=p.d,id=d+(field.side==='right'?5:0)
   const slot=digit.slot??d,index=slot>5?slot-1:slot
   if(slot===5||slot<0||!Number.isInteger(slot)||slot>=3*texture.image.height/TH)throw RangeError('Invalid digit tile')
-  const seed=identity+(slot===d?0:slot*997)
+  // Two digits of one kind, as on a hand with extra ones, still differ.
+  const extra=slot===d?0:slot
   const line=field.profile.joints?.[2*index+1]
   const slope=line?line[1]*line[2]*field.profile.traceMix:0
   let pattern=field.profile.patterns?.[index]??'auto'
   if(!['auto','loop','reverse','arch','whorl'].includes(pattern))throw RangeError('Unsupported fingerprint pattern')
-  if(pattern==='auto'&&identity>0)pattern=pickPattern(seed,id,partNamed(field.profile.part).odds)
-  const key=pattern+'/'+[spacing,seed,K,id,p.R,p.len,p.shaft,p.pads,p.knuckle,slope].map(v=>v.toFixed(5)).join('/')
+  if(pattern==='auto'&&identity>0)pattern=pickPattern(identity,id,partNamed(field.profile.part).odds,extra)
+  const key=pattern+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.shaft,p.pads,p.knuckle,slope].map(v=>v.toFixed(5)).join('/')
   let item=cache.get(key)
   if(!item){
-   item=solve(p,id,slope,K,pattern,spacing,seed)
+   item=solve(p,id,slope,K,pattern,spacing,identity,null,extra)
    if(cache.size>=30)cache.delete(cache.keys().next().value)
    cache.set(key,item)
   }
@@ -614,10 +688,11 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
  const W=Math.round((X1-X0)/step)+1,H=Math.round((Y1-Y0)/step)+1,N=W*H
  const a=new Float32Array(N),b=a.slice(),fx=a.slice(),fy=a.slice()
  const hand=side==='left'?1:-1
- let seed=(hand>0?48321:54973)+printSeed*104729
+ let seed=hand>0?48321:54973
+ const random=printSeed?stream(printSeed,hand>0?40:41):null,wander=random&&waves(random,6,.045,.05,.22),swell=random&&waves(random,5,.025,.06,.4),person=random?.94+.12*stream(printSeed,90)():1,leans=shafts.map((_,f)=>random?.6*random()-.3:.15*Math.sin(1.7*f+hand))
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    const k=y*W+x,u=x*step+X0,v=y*step+Y0
-   let angle=shape.flow(u,v,hand)
+   let angle=shape.flow(u,v,hand)+(wander?wander(u,v):0)
    // Above its base crease a finger's ridges run across it, on a slight
    // lean that differs from finger to finger.
    for(let f=0;f<shafts.length;f++){
@@ -632,16 +707,16 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
      }
      const w=ramp(15,9,best)*ramp(9,24,along)
      if(!w)continue
-     const lean=.15*Math.sin(1.7*f+1.3*printSeed+hand)+.06*Math.sin(.21*along+f)
+     const lean=leans[f]+.06*Math.sin(.21*along+f)
      const delta=dir-Math.PI/2+lean-angle
      angle+=w*(delta-Math.PI*Math.round(delta/Math.PI))
    }
-   const freq=TAU*step/ridgeSpacing/(shape.padPitch+.02*Math.sin(.18*u+.05*v+hand))
+   const freq=TAU*step/ridgeSpacing/(shape.padPitch*person+.02*Math.sin(.18*u+.05*v+hand))*(1+(swell?swell(u,v):0))
    fx[k]=-freq*width*Math.sin(angle);fy[k]=freq*palm*Math.cos(angle)
-   seed=(Math.imul(seed,1664525)+1013904223)>>>0
+   seed=random?4294967296*random():(Math.imul(seed,1664525)+1013904223)>>>0
    a[k]=Math.cos(seed*TAU/4294967296);b[k]=Math.sin(seed*TAU/4294967296)
  }
- branchPairs(fx,fy,W,H,hand>0?367:413,Math.round(85*N/141/141),3.3/step)
+ branchPairs(fx,fy,W,H,random?Math.floor(4294967296*random()):hand>0?367:413,Math.round(85*N/141/141),3.3/step)
  const held=join.length?takeUp(join,fields,a,b,fx,fy,W,H,10/step):null
  relaxPhase(a,b,fx,fy,W,44,null,held)
  const cells={phi:new Float64Array(N),U:new Float64Array(N),V:new Float64Array(N),C:new Float64Array(N)}
@@ -660,7 +735,7 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
  }
  // Ridge endings, for the shader: the nearest four per cell (index + 1,
  // 0 for none), and four texels per ending's field (see endingAt).
- const found=findEndings(W,H,cells,fx,fy,hand>0?11:17)
+ const found=findEndings(W,H,cells,fx,fy,random?Math.floor(4294967296*random())|0:hand>0?11:17)
  const endAt=new Float32Array(N*4).map((_,i)=>found.at[i]+1),ends=new Float32Array(Math.max(1,found.units.length)*16)
  found.units.forEach((u,n)=>{
   ends.set([u.B,u.g[0],u.g[1],u.pitch,u.rin,u.rout,u.cores.length,0],16*n)

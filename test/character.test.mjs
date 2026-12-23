@@ -34,3 +34,11 @@ test('one side can be asked for, and a mesh with no fingers has no hands',()=>{
   assert.deepEqual(findHands(body().root,['left']).map(f=>f.side),['left'])
   const {root,bones}=body();for(const b of bones)b.name=b.name.replace(/Hand.+/,'Stump');assert.deepEqual(findHands(root),[])
 })
+test('a character has prints of its own, the same on every load',async()=>{
+  const {ownPrint}=await import('../src/index.js'),id=o=>ownPrint(o)
+  const a=body().root,b=body().root,c=body().root,d=body().root
+  c.name='Ana';d.traverse(m=>{if(m.isMesh)m.geometry.attributes.position.setX(0,9)})
+  assert.match(id(a),/^W-.{8}$/);assert.equal(id(a),id(b));assert.equal(new Set([a,c,d].map(id)).size,3)
+  // Lifting the hands out does not make it someone else.
+  findHands(a);assert.equal(id(a),id(b))
+})
