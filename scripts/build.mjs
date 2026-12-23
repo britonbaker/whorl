@@ -6,16 +6,16 @@ import {fileURLToPath} from 'node:url'
 import {dirname,resolve} from 'node:path'
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),at=f=>resolve(root,f),read=f=>readFileSync(at(f),'utf8')
 const text=async o=>(await build({bundle:true,minify:true,write:false,target:'es2022',...o})).outputFiles[0].text
-const worker=await text({entryPoints:[at('src/ridges/worker.js')],format:'iife'})
-if(/Vector3/.test(worker))throw Error('The worker must not pull in Three.js')
+const WORKERS={ridges:'',skin:''}
+for(const k in WORKERS){WORKERS[k]=await text({entryPoints:[at(`src/${k}/worker.js`)],format:'iife'});if(/Vector3/.test(WORKERS[k]))throw Error('The worker must not pull in Three.js')}
 const spawn="const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})",end='}finally{worker.terminate()}'
-const inline={name:'worker',setup(b){b.onLoad({filter:/ridges[\\/]index\.js$/},()=>{
-  const s=read('src/ridges/index.js');if(!s.includes(spawn)||!s.includes(end))throw Error('Worker call site moved')
-  return {contents:s.replace(spawn,()=>'const url=URL.createObjectURL(new Blob(['+JSON.stringify(worker)+'],{type:"text/javascript"}));const worker=new Worker(url)').replace(end,'}finally{worker.terminate();URL.revokeObjectURL(url)}')}})}}
+const inline={name:'worker',setup(b){b.onLoad({filter:/src[\\/](ridges|skin)[\\/]index\.js$/},({path})=>{
+  const of=path.match(/(ridges|skin)[\\/]index\.js$/)[1],s=read(`src/${of}/index.js`);if(!s.includes(spawn)||!s.includes(end))throw Error('Worker call site moved')
+  return {contents:s.replace(spawn,()=>'const url=URL.createObjectURL(new Blob(['+JSON.stringify(WORKERS[of])+'],{type:"text/javascript"}));const worker=new Worker(url)').replace(end,'}finally{worker.terminate();URL.revokeObjectURL(url)}')}})}}
 mkdirSync(at('dist'),{recursive:true})
 const lib=await text({entryPoints:[at('src/index.js')],format:'esm',external:['three','whorl-solve'],plugins:[inline]})
 writeFileSync(at('dist/whorl.js'),lib)
 writeFileSync(at('dist/trace.js'),await text({entryPoints:[at('src/ridges/trace.js')],format:'esm'}))
 const js=await text({stdin:{contents:read('demo/demo.js').replace("'../src/index.js'",JSON.stringify(at('dist/whorl.js').replaceAll('\\','/'))),resolveDir:at('demo')},format:'esm',external:['whorl-solve']})
 writeFileSync(at('dist/demo.html'),read('demo/index.html')+'<script type=module>'+js.replaceAll('</script','<\\/script')+'</script>\n')
-console.log('dist/whorl.js',Math.round(lib.length/1024)+' KB, worker',Math.round(worker.length/1024)+' KB')
+console.log('dist/whorl.js',Math.round(lib.length/1024)+' KB, workers',Object.values(WORKERS).map(w=>Math.round(w.length/1024)+' KB').join(' and '))

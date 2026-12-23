@@ -1,7 +1,7 @@
 # Whorl
 
-Fingerprints, palm prints, creases and palm color for the hands of any
-character in Three.js. One call. No textures, no UVs.
+A realism layer for hands in Three.js: fingerprints, creases, skin and palm
+color on any character, lifelike or cartoon. One call. No textures, no UVs.
 
 ![Many hands rising out of cloud, each with its own prints](images/sky.jpg)
 
@@ -31,16 +31,20 @@ mesh. Each character gets prints of its own, the same ones every time it loads.
 
 - **Ridges.** A different print on every finger, running on down into the palm.
 - **Creases.** Palm lines, finger folds and knuckles. The ridges thin out beside them.
+- **Skin.** Pores, fine lines, folds over the knuckles and uneven shine on the back of the hand. Set age, dryness, freckles and more.
 - **Palm color.** Palms are paler than the backs of hands, and the darker the skin, the bigger the difference. Skipped when your model has a skin texture.
 
 ```js
 await addWhorl(character, {print: 'W-7K3FQ2M9'})    // a person, by ID (whorl.print says which)
 await addWhorl(character, {print: printFor('ana')}) // or by name: a player, an extra in a crowd
 await addWhorl(character, {side: 'right'})          // one hand
+await addWhorl(character, {style: 'stylized'})      // bolder, simpler, for drawn characters
+await addWhorl(character, {skin: {age: .8, freckles: .3}})
 await addWhorl(character, {tone: false})            // leave a layer out
 await addWhorl(character, {ridges: {resolution: 2}}) // close-ups
 whorl.growth = t                                     // 0 bare to 1 whole, to show them grow
 whorl.update()                                       // after posing: folds deepen as the hand closes
+whorl.hands[0].skin.age = .6                         // most skin settings change at once
 ```
 
 A mesh with no bones works too, given six points:
@@ -56,8 +60,10 @@ await addWhorl(handMesh, {side: 'left', landmarks: {
 ## What it costs
 
 On an RTX 3080 Ti at 1080p, ridges and creases together add 0.17 ms a frame
-with a whole hand in view and 0.36 ms with skin filling the screen. The prints
-grow once, in a worker, in one to three seconds.
+with a whole hand in view and 0.36 ms with a hand filling the screen. Skin adds
+about 0.14 and 0.25 ms more. It all grows once, in workers, in one to three
+seconds. Whorl reads eight textures of its own; if your material leaves no room
+for them, the skin is left off and the console says so.
 
 ## How a print is grown
 
@@ -83,7 +89,7 @@ Tried on the Mixamo characters that come with the Three.js examples,
 [Humanoit](https://github.com/azakhary/humanoit), and Blender's CC0
 [human base meshes](https://www.blender.org/download/demo-files/) once rigged.
 
-More: [ridges](docs/ridges.md), [creases](docs/creases.md), [color](docs/tone.md), [adding a layer of your own](docs/layers.md).
+More: [ridges](docs/ridges.md), [creases](docs/creases.md), [skin](docs/skin.md), [color](docs/tone.md), [adding a layer of your own](docs/layers.md).
 
 ```
 npm install && npm test

@@ -1,6 +1,6 @@
 # Add Whorl to a character's hands
 
-Instructions for a coding agent. Whorl adds fingerprints, palm prints, creases
+Instructions for a coding agent. Whorl adds fingerprints, creases, fine skin
 and palm color to hands in Three.js. One package, one call.
 
 ## 1. Check
@@ -47,7 +47,9 @@ will see the creases and the palm color, not the ridges.
 ## Options people ask for
 
 - Close-ups: `{ridges: {resolution: 2}}`. Four times the texture memory.
-- Leave a layer out: `{creases: false}` or `{tone: false}`.
+- Cartoon or low-detail character: `{style: 'stylized'}`. Fewer, bolder ridges, main folds only, no pores.
+- Skin: `{skin: {age, dryness, shine, pores, freckles, veins, redness, patches}}`, each 0 to 1, and `depth` 0 to 2. Change later on `whorl.hands[i].skin`, which is `null` where skin was left off.
+- Leave a layer out: `{creases: false}`, `{skin: false}` or `{tone: false}`.
 - Palm color of your own: `{palm: '#b98a72'}`. Color is skipped when the material has a texture; `{tone: true}` forces it.
 - Patterns by finger, thumb first: `{ridges: {patterns: ['whorl','loop','arch','reverse','loop']}}`.
 - Show them growing: set `whorl.growth` from 0 to 1 over a few seconds.
