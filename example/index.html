@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whorl: any hand, one call</title>
+<style>
+  body { margin: 0; background: #d9cfc8; overflow: hidden; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block }
+  nav { position: fixed; left: 50%; bottom: 20px; translate: -50%; display: flex; gap: 6px }
+  button { font: inherit; border: 0; border-radius: 20px; padding: 9px 15px; background: #fff; color: #222; cursor: pointer }
+</style>
+<nav>
+  <button data-aim="index">Fingertip</button>
+  <button data-aim="palm">Palm</button>
+  <button data-aim="back">Back</button>
+  <button id="grow">Grow</button>
+  <button id="save">Save GLB</button>
+</nav>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/",
+  "whorl-three": "https://cdn.jsdelivr.net/npm/whorl-three@0.7.0/dist/whorl.js"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { addWhorl } from 'whorl-three'
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+document.body.prepend(renderer.domElement)
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color('#d9cfc8')
+scene.add(new THREE.HemisphereLight('#fff4ea', '#b9a79c', 1.2))
+const light = new THREE.DirectionalLight('#ffffff', 3)
+scene.add(light, light.target)
+const camera = new THREE.PerspectiveCamera(30, 1, .01, 100)
+
+// Any rigged character. This one comes with the Three.js examples.
+const { scene: character } = await new GLTFLoader().loadAsync(
+  'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r185/examples/models/gltf/Xbot.glb')
+character.traverse(o => {
+  if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ color: '#b98062', roughness: .55 })
+})
+scene.add(character)
+
+const whorl = await addWhorl(character, { ridges: { resolution: 2 } })   // the one call
+console.log(whorl.print, whorl.notes)
+
+let view = 'index'
+function draw() {
+  renderer.setSize(innerWidth, innerHeight)
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  const hand = whorl.hands.find(h => h.side === 'right') ?? whorl.hands[0]
+  const a = hand.aim(camera, view)
+  // Ridges need light from the side.
+  light.position.copy(a.position).addScaledVector(a.normal, 200 * a.mm).addScaledVector(a.up, 300 * a.mm)
+  light.target.position.copy(a.position)
+  renderer.render(scene, camera)
+}
+document.querySelectorAll('[data-aim]').forEach(b => b.onclick = () => { view = b.dataset.aim; draw() })
+document.querySelector('#grow').onclick = () => {
+  const start = performance.now()
+  const step = now => {
+    whorl.growth = Math.min(1, Math.max(0, (now - start) / 3000))   // 0 bare, 1 whole
+    draw()
+    if (whorl.growth < 1) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+// Baked into ordinary textures, the character opens in Blender or a game engine.
+document.querySelector('#save').onclick = async () => {
+  const baked = await whorl.bake(renderer, { size: 2048 })
+  const glb = await new GLTFExporter().parseAsync(character, { binary: true })
+  baked.undo()
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([glb], { type: 'model/gltf-binary' }))
+  a.download = 'character.glb'
+  a.click()
+}
+addEventListener('resize', draw)
+draw()
+window.ready = true
+</script>

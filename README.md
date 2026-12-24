@@ -1,27 +1,24 @@
 # Whorl
 
-A realism layer for hands in Three.js: fingerprints, creases, skin and palm
-color on any character, lifelike or cartoon. One call. No textures, no UVs.
+Fingerprints, creases and skin for any 3D hand. One call in Three.js. No textures, no UVs.
 
-![Many hands rising out of cloud, each with its own prints](images/sky.jpg)
+[![A fingertip, half smooth and half with a fingerprint](images/split.jpg)](https://whorl.britonbaker.com)
 
-## Let your agent do it
-
-Paste this:
-
-> Add realistic skin detail to my character's hands with Whorl. Follow https://whorl.britonbaker.com/agents.md
-
-## Or do it yourself
+**[Try it in your browser](https://whorl.britonbaker.com)** · [One-file example](example/index.html) · [Options](#what-it-adds)
 
 ```
 npm install whorl-three
 ```
 
 ```js
-import {addWhorl, printFor} from 'whorl-three'
+import {addWhorl} from 'whorl-three'
 
 const whorl = await addWhorl(character)   // a loaded, rigged character
 ```
+
+Or paste this to your coding agent:
+
+> Add realistic skin detail to my character's hands with Whorl. Follow https://whorl.britonbaker.com/agents.md
 
 That finds both hands by their bones, even when the whole body is one
 mesh. Each character gets prints of its own, the same ones every time it loads.
@@ -35,6 +32,8 @@ mesh. Each character gets prints of its own, the same ones every time it loads.
 - **Palm color.** Palms are paler than the backs of hands, and the darker the skin, the bigger the difference. Skipped when your model has a skin texture.
 
 ```js
+import {addWhorl, printFor} from 'whorl-three'
+
 await addWhorl(character, {print: 'W-7K3FQ2M9'})    // a person, by ID (whorl.print says which)
 await addWhorl(character, {print: printFor('ana')}) // or by name: a player, an extra in a crowd
 await addWhorl(character, {side: 'right'})          // one hand
@@ -92,8 +91,6 @@ of Whorl, and `whorl.notes` says so.
 
 ## How a print is grown
 
-![A fingertip with a loop print](images/fingertip.jpg)
-
 Pick a loop, whorl or arch, and that sets which way the skin runs at every
 point. Fill it with noise. Then let each point nudge its neighbors, over and
 over, until stripes line up along the flow. Where stripes can't agree, a ridge
@@ -120,5 +117,7 @@ More: [ridges](docs/ridges.md), [creases](docs/creases.md), [skin](docs/skin.md)
 ```
 npm install && npm test
 ```
+
+Made by Briton Baker, a designer, with help from AI agents.
 
 MIT. Whorl began inside a fork of Humanoit, whose copyright line the license carries.

@@ -55,7 +55,7 @@ raycaster.setFromCamera(new THREE.Vector2(2 * x / width - 1, 1 - 2 * y / height)
 const {point, face} = raycaster.intersectObject(handMesh)[0]   // point: in the scene, so use space: 'world'
 ```
 
-Then `aim` at every finger in turn (step 6) and look: each needs one whole
+Then `aim` at every finger in turn (step 7) and look: each needs one whole
 print, and the thumb must be the thumb. Do not guess the points from the
 vertices.
 
@@ -89,7 +89,21 @@ whorl.update(deltaSeconds)   // every frame, after `mixer.update`, on a moving h
 This only deepens the folds as the hand closes. Prints and skin follow the
 bones without it, so leave it out if nothing moves.
 
-## 6. Check your work
+## 6. Cheaper, or out of Three.js
+
+Skip this for a character seen up close, or one whose settings change. Else:
+
+```js
+await whorl.bake(renderer)                 // game or page: about a quarter of the cost
+await whorl.bake(renderer, {size: 512})    // crowds: then clone the character
+```
+
+`renderer` is the `WebGLRenderer` you draw with. Baking puts everything into
+ordinary textures, so `GLTFExporter` can save the character for Blender or a
+game engine, and folds no longer deepen with the pose. `undo()` on what it
+returns brings the live hands back. Sizes and limits: `docs/bake.md`.
+
+## 7. Check your work
 
 Let Whorl place the camera. Do not work out finger positions from bones.
 

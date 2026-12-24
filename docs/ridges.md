@@ -23,15 +23,6 @@ const creases = addCreases(handMesh, {whorl})     // optional: folds too
 // creases.dispose() takes the folds away again and leaves the ridges.
 ```
 
-| | Before | After |
-| --- | --- | --- |
-| Fingertip, 14 mm across | ![](proof/pad-before.jpg) | ![](proof/pad-after.jpg) |
-| Palm, 34 mm across | ![](proof/palm-before.jpg) | ![](proof/palm-after.jpg) |
-| Fingertip, 6 mm across | ![](proof/core-before.jpg) | ![](proof/core-after.jpg) |
-
-"Before" is the code as it was split out of the larger project. "After" is
-this repository now.
-
 ## Use
 
 ```js
@@ -148,8 +139,7 @@ whorl.print   // 'W-0421'
 `printFor('player-42')` gives the ID that belongs to a name, the same one every
 time. `printId(options)` and `parsePrint(id)` convert both ways. The same ID gives
 the same person on either hand and on any mesh; the left and right hands
-of one ID differ, as a person's do. `npm run sheet` renders a contact
-sheet of IDs to `shots/sheet/people.png`.
+of one ID differ, as a person's do.
 
 An ID is only stable within a version of Whorl while it is in alpha: a
 change to the generator changes what every ID looks like.
@@ -192,7 +182,7 @@ records the number (`W-0421-s090`).
 ### Other body parts
 
 Whorl is built around "digits, and a pad between them", not around hands.
-Everything that makes a hand a hand is one entry in `src/parts.js`: digit
+Everything that makes a hand a hand is one entry in `src/ridges/parts.js`: digit
 sizes, ridge pitch, pattern odds, whether one digit stands apart as a thumb
 does, where the pad's prints stop, and the flow of ridges across it. The
 fit, the print grower, the atlas, the shader, print IDs and the layer hooks
@@ -264,7 +254,7 @@ whorl.dispose()       // put the material and geometry back
 
 ## What it costs
 
-- **Download.** `dist/whorl.js` is 143 KB minified, 62 KB gzipped, with its worker embedded and the creases and palm color included.
+- **Download.** `dist/whorl.js` is 269 KB minified, 111 KB gzipped, with every layer, baking and the workers inside.
   Three.js is a peer dependency.
 - **Start-up.** Ridges are grown once in a worker. On the development
   machine that took about one second at resolution 1 and two at resolution 2.
@@ -291,27 +281,19 @@ from a blob URL. Mobile and WebGPU are untested.
 npm install
 npm test          # Node only
 npm run build     # dist/whorl.js and dist/demo.html (also runs on install)
-npm run shots     # renders the demo in Chrome to shots/latest/ and checks a rebind
-npm run sheet     # a contact sheet of generated people: [first seed] [count]
 ```
 
-The package entry is the single-file build, `dist/whorl.js`. Import
-`whorl-three/source` for the unbundled modules, which need a bundler that
-understands `new Worker(new URL(...))`.
+The package entry is the single-file build, `dist/whorl.js`. The source is in
+this repository, not in the package.
 
 Open `dist/demo.html` from disk to look around. The demo hand is built in
 code from a distance field, so the repository holds no model files.
 
-`src/pads.js`, `src/pack.js`, `src/volume.js`, `src/plate.js` and
-`src/grain.js` run inside the worker and must not import Three.js. The
+In `src/ridges/`, `pads.js`, `pack.js`, `volume.js`, `plate.js` and `grain.js` run inside the worker and must not import Three.js. The
 build fails if they do.
 
 ## Known limits
 
-- Checked on the synthetic demo hand, a flat test sheet and, outside this
-  repository, a production character hand bound with explicit joint
-  landmarks. The skeleton and shape fitters came across unchanged from
-  the original project and have not been re-tested on real rigs.
 - Over the very end of a finger the print fades out, and on a coarse mesh
   the last few ridges follow the triangles.
 - `smooth` cannot tell pores from creases. A crease that exists only in
