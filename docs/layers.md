@@ -56,6 +56,14 @@ required to render a crease; it is what makes the two agree when both are on.
     fingers: [[base, pip, dip, tip?], ...],   // thumb first
     secondThumb: false
   },
+  pads: [{                    // the end of each digit, thumb first
+    digit: 0,                 // 0 thumb to 4 little finger
+    dip: [x, y, z],           // its last joint, moved to the middle of the finger
+    axis: [x, y, z],          // unit, the way it points
+    outward: [x, y, z],       // unit, the way its pad looks; the nail looks the other way
+    R: 1,                     // how thick it is next to a person's
+    under: 0                  // points on the underside of a nail that is part of the mesh
+  }, ...],
   part: 'hand',               // which entry of src/parts.js was fitted: 'hand' or 'foot'
   palm: {                     // the palm chart frame
     wrist: [x, y, z],         // mesh units

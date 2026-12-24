@@ -1,16 +1,18 @@
 // What addWhorl takes, by name. A setting in the wrong place or spelled
 // wrong is an error that says where it goes, not a setting quietly lost.
-const TOP=['side','print','age','style','color','palm','landmarks','unitsPerMM','include','ridges','creases','tone','skin']
+const TOP=['side','print','age','style','color','palm','landmarks','unitsPerMM','include','ridges','creases','tone','skin','nails']
 const LAYERS={
   skin:['preset','age','shine','redness','glow','dryness','freckles','spots','pores','veins','patches','depth','fade','seed'],
   ridges:['height','thickness','ridgeSpacing','scatter','finish','smooth','resolution','patterns','flow','print','printSeed','palmLayer','part','solve'],
   creases:['depth','folds','fine','tone','shade','rare','knuckles','joints','styles','carved','carvedDepth','layer','size','seed'],
+  nails:['polish','shine','color','seed'],
   tone:['contrast','creases','blood','color','palm','seed','volar']
 }
 const MEANT={
   name:'print: printFor(name)',seed:'print: printFor(name)',id:'print',person:'print: printFor(name)',
   wrinkles:'age (in years), or skin: {age: 0 to 1}',freckle:'skin: {freckles}',dry:'skin: {dryness}',vitiligo:'skin: {patches}',gloss:'skin: {shine}',oil:'skin: {shine}',blood:'skin: {redness}',subsurface:'skin: {glow}',sss:'skin: {glow}',translucency:'skin: {glow}',scattering:'skin: {glow}',quality:'skin: {preset}',lod:'skin: {preset}',roughness:'skin: {shine}',
   spacing:'ridges: {ridgeSpacing}',density:'ridges: {ridgeSpacing}, smaller is denser',pattern:'ridges: {patterns}',strength:'ridges: {height} or creases: {depth}',opacity:'ridges: {height}',
+  nail:'nails',fingernails:'nails',polish:'nails: {polish}',manicure:'nails: {polish}',varnish:'nails: {polish}',
   skinColor:'color',palmColor:'palm',hand:'side',hands:'side',scale:'unitsPerMM',units:'unitsPerMM',fingerprints:'ridges',prints:'ridges',lines:'creases',normal:'landmarks: {normal}',wrist:'landmarks: {wrist}',tips:'landmarks: {tips}'
 }
 function far(a,b){

@@ -1,7 +1,7 @@
 {
   "name": "whorl-three",
   "version": "0.7.0",
-  "description": "Realistic hands in Three.js: fingerprints, creases, skin and palm color. One call on a rigged character.",
+  "description": "Realistic hands in Three.js: fingerprints, creases, skin, nails and palm color. One call on a rigged character.",
   "type": "module",
   "license": "MIT",
   "author": "Briton Baker",

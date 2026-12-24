@@ -3,6 +3,7 @@ import {addRidges,parsePrint,printFor,printId,fromTips,rigLandmarks} from './rid
 import {addCreases} from './creases/index.js'
 import {addTone} from './tone/index.js'
 import {addSkin,roomFor} from './skin/index.js'
+import {addNails} from './nails/index.js'
 import {DEPTH} from './creases/index.js'
 import {toon} from './toon.js'
 import {findHands,unitsFor,whyNone,cloneMaterial} from './character.js'
@@ -13,6 +14,7 @@ import {bakeHand} from './bake/index.js'
 export * from './ridges/index.js'
 export {addCreases,palmCreases,digitCreases,STYLES} from './creases/index.js'
 export {addTone,nailColor} from './tone/index.js'
+export {addNails} from './nails/index.js'
 export {addSkin} from './skin/index.js'
 export {findHands} from './character.js'
 
@@ -65,10 +67,10 @@ export async function addWhorl(object,options={}){
   return {
     hands,print,
     // Plain sentences about anything left out, and why.
-    get notes(){return [...new Set([...notes,...hands.flatMap(h=>[h.skipped,h.skin?.skipped&&'Skin left off the '+h.side+' hand: '+h.skin.skipped+'.'].filter(Boolean))])]},
+    get notes(){return [...new Set([...notes,...hands.flatMap(h=>[h.skipped,h.skin?.skipped&&'Skin left off the '+h.side+' hand: '+h.skin.skipped+'.',h.nails?.skipped&&'Nails left off the '+h.side+' hand: '+h.nails.skipped+'.'].filter(Boolean))])]},
     // 0 bare skin to 1 whole.
     get growth(){return hands[0].ridges.growth},
-    set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v}},
+    set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v;if(h.nails)h.nails.growth=v}},
     // After posing: folds deepen as the hand closes, and skin draws smooth over the knuckles. Optional.
     update(dt){for(const h of hands){h.creases?.update(dt);h.skin?.update()}},
     // Into ordinary textures: from here on the hands are plain meshes with plain materials, to save as a GLB, to clone, or to
@@ -139,7 +141,7 @@ function guard(m,host,hand){
   return {dispose(){if(m.onBeforeCompile===hook)m.onBeforeCompile=prev;if(m.customProgramCacheKey===cache)m.customProgramCacheKey=key;m.needsUpdate=true}}
 }
 
-async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,color,palm,style=mesh.material.isMeshToonMaterial?'stylized':'real',ridges,creases,tone={},skin},notes){
+async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,color,palm,style=mesh.material.isMeshToonMaterial?'stylized':'real',ridges,creases,tone={},skin,nails},notes){
   if(Array.isArray(mesh.material))throw Error('Whorl needs one material on '+(mesh.name||'the hand')+', and it has '+mesh.material.length+'. Give the hand a mesh and material of its own.')
   const base=LOOKS[style],years=age==null?null:forAge(age),look=!years?base:{
     ridges:{...base.ridges,...years.ridges,ridgeSpacing:(base.ridges.ridgeSpacing??1)*years.ridges.ridgeSpacing},
@@ -167,10 +169,13 @@ async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,
     // Skin never stops the rest: where it cannot be laid it says why, in skin.skipped.
     const fine=skin?await as(()=>addSkin(mesh,{whorl:own,...(cut?{fade:25}:{}),seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin})):null
     if(fine)keep(fine)
+    // The same goes for nails: a painted hand mostly has them.
+    if(painted&&nails==null)notes.push('Nails left off: the material has a color texture, which usually has nails already. nails: true draws them anyway.')
+    const horn=nails===false||(painted&&nails==null)||own.hand.part!=='hand'?null:keep(as(()=>addNails(mesh,{whorl:own,tone:shade,seed,...(nails===true?{}:nails)})))
     if(drawn)keep(drawn.after())
     keep(guard(mesh.material,host,hand))
     const which=landmarks?null:rigWhich(mesh,side)
-    return Object.assign(hand,{ridges:own,creases:lines,tone:shade,skin:fine,...spots(mesh,own,which??fingersOf(own)),async bake(renderer,options){
+    return Object.assign(hand,{ridges:own,creases:lines,tone:shade,skin:fine,nails:horn,...spots(mesh,own,which??fingersOf(own)),async bake(renderer,options){
       if(drawn)throw Error('A drawn (toon) material cannot be baked: its shading is not a texture. Bake with a MeshStandardMaterial.')
       if(baked)throw Error('The '+side+' hand is baked already. Call undo() on that first.')
       const live=[mesh.geometry,mesh.material],b=await bakeHand(hand,renderer,options);mesh.geometry=b.geometry;mesh.material=b.material

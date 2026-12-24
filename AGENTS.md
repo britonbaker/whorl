@@ -158,10 +158,12 @@ Then check:
 | `skin` | `{preset}`: `'closeup'`, `'character'`, `'crowd'` or `'cartoon'`. Then `{age, shine, redness, glow}`, each 0 to 1, and `{depth}` 0 to 2. More in [docs/skin.md](docs/skin.md) |
 | `ridges` | `{height}` 0 to 1.5, `{ridgeSpacing}` .7 to 2.5, `{patterns: ['whorl','loop','arch','reverse','loop']}` thumb first, `{resolution: 2}` for close-ups |
 | `creases` | `{depth}`, `{fine}`, each 0 to 2. The usual depth is .19 |
+| `nails` | `{polish: '#8c1c2e'}`, `{shine}` 0 dull, 1 natural, 2 buffed. Left off when the material has a color texture; `true` draws them anyway. More in [docs/nails.md](docs/nails.md) |
 | `tone` | palm color: `{contrast}` 0 to 2. Left off when the material has a color texture; `true` puts it on anyway |
 
 - Leave a layer out with `false`. `{ridges: false}` is a hand with palm lines and no prints.
 - Skin and ridge height can change later: `hand.skin.age = .8` (0 to 1 here, not years), `hand.ridges.height = .5`.
+- Nails too: `hand.nails.polish('#8c1c2e')`, `hand.nails.polish(null)`, `hand.nails.shine = 2`.
 - Show it growing: set `whorl.growth` from 0 to 1 over a few seconds.
 - Remove: `whorl.dispose()`. It puts back the mesh, material and geometry you had.
 

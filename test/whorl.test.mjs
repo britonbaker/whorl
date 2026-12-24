@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Mesh,MeshBasicMaterial,MeshStandardMaterial,MeshToonMaterial,ShaderLib} from 'three'
+import {BufferGeometry,CapsuleGeometry,CylinderGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,MeshStandardMaterial,MeshToonMaterial,ShaderLib,Texture} from 'three'
 import {addWhorl} from '../src/index.js'
 import {prepare} from '../src/ridges/pack.js'
+import {placeNails} from '../src/nails/index.js'
 import {growNet} from '../src/skin/net.js'
 import {layChart} from '../src/skin/chart.js'
 import {landmarks,sheet} from './ridges/fixture.mjs'
@@ -19,9 +20,9 @@ function workers(t,broken){
 }
 const hand=(m=new MeshStandardMaterial({color:'#a56a49'}))=>new Mesh(sheet(),m),where={side:'left',unitsPerMM:1,landmarks,print:'W-0421'}
 const clean=(mesh,names)=>assert.deepEqual(Object.keys(mesh.geometry.attributes).sort(),names)
-test('one call lays all four layers, and takes them all off',async t=>{
+test('one call lays every layer, and takes them all off',async t=>{
   const log=workers(t),mesh=hand(),was=Object.keys(mesh.geometry.attributes).sort(),hook=mesh.material.onBeforeCompile,w=await addWhorl(mesh,where),h=w.hands[0]
-  assert.deepEqual(log,[]);assert(h.ridges&&h.creases&&h.tone&&h.skin&&!h.skin.skipped);w.update(.016)
+  assert.deepEqual(log,[]);assert(h.ridges&&h.creases&&h.tone&&h.nails&&h.skin&&!h.skin.skipped);w.update(.016)
   w.dispose();clean(mesh,was);assert.equal(mesh.material.onBeforeCompile,hook)
 })
 test('growth reaches every layer, and leaves the settings alone',async t=>{
@@ -50,4 +51,33 @@ test('a toon material takes every layer, stylized unless told otherwise',async t
   plain.dispose();assert.equal(m.onBeforeCompile,hook);assert.equal(m.customProgramCacheKey(),key);assert.equal(draw(),ShaderLib.toon.fragmentShader)
   const real=await addWhorl(mesh,{...where,style:'real'});assert.equal(real.hands[0].skin.skipped??null,null);assert.match(draw(),/skinBare/);real.dispose()
   await assert.rejects(addWhorl(hand(new MeshBasicMaterial()),where),/MeshToonMaterial/)
+})
+test('nails go on every finger, can be painted, and come off again',async t=>{
+  workers(t);const mesh=hand(),w=await addWhorl(mesh,where),n=w.hands[0].nails;assert.equal(n.skipped,null);assert.deepEqual(n.places.map(p=>p.digit),[0,1,2,3,4])
+  const s={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};mesh.material.onBeforeCompile(s);assert.match(s.fragmentShader,/#define NAILS 5\n/)
+  // Skin first, nails over it, and only then the light.
+  const f=s.fragmentShader;assert(f.indexOf('float bare=clamp(skinBare')<f.indexOf('vec3 bed=nailLook(diffuseColor')&&f.indexOf('vec3 bed=nailLook(diffuseColor')<f.indexOf('#include <lights_physical_fragment>'))
+  assert.equal(s.uniforms.nailPolish.value.w,0);n.polish('#ff0000');assert.deepEqual(s.uniforms.nailPolish.value.toArray(),[1,0,0,1]);n.polish('red',.5);assert.equal(s.uniforms.nailPolish.value.w,.5);n.polish(null);assert.equal(s.uniforms.nailPolish.value.w,0)
+  n.shine=2;assert.equal(n.shine,2);assert.throws(()=>{n.shine=3},RangeError);w.growth=.5;assert.equal(n.growth,.5);w.dispose()
+})
+test('nails are left off a painted hand unless asked for, and where they are not wanted',async t=>{
+  workers(t);const painted=()=>hand(new MeshStandardMaterial({map:new Texture()})),a=await addWhorl(painted(),where);assert.equal(a.hands[0].nails,null);assert(a.notes.some(n=>/nails: true/.test(n)));a.dispose()
+  const b=await addWhorl(painted(),{...where,nails:true});assert.equal(b.hands[0].nails.color,null);assert(!b.notes.some(n=>/Nails/.test(n)));b.dispose()
+  const c=await addWhorl(hand(),{...where,nails:false});assert.equal(c.hands[0].nails,null);c.dispose()
+  await assert.rejects(addWhorl(hand(),{...where,nails:{shine:4}}),/nails: \{shine\} must be 0 to 2/);await assert.rejects(addWhorl(hand(),{...where,polish:'red'}),/Did you mean nails: \{polish\}/)
+})
+// A finger along Y, its pad toward Z, not quite where its joint says it is.
+const finger=(off=0,plate=false)=>{
+  const g=new CapsuleGeometry(8,40,12,32).translate(off,0,0),parts=[g];if(plate)parts.push(new CylinderGeometry(8.4,8.4,11,16,4,true,Math.PI-.7,1.4).translate(off,20,0))
+  const p=[],n=[],ix=[];for(const q of parts){const at=p.length/3;p.push(...q.attributes.position.array);n.push(...q.attributes.normal.array);ix.push(...[...q.index.array].map(i=>i+at))}
+  const o=new BufferGeometry();o.setAttribute('position',new Float32BufferAttribute(p,3));o.setAttribute('normal',new Float32BufferAttribute(n,3));o.setIndex(ix);return o
+}
+const pad={digit:1,dip:[0,4,0],axis:[0,1,0],outward:[0,0,1],R:1,under:0}
+test('a nail sits on the back of its finger, in the middle of it, just short of the end',()=>{
+  for(const off of [0,3,-3]){const [f]=placeNails(finger(off),{pads:[pad],unitsPerMM:1});assert(Math.abs(f.end.x-off)<.6,`${off}: ${f.end.x}`);assert(f.end.y>25&&f.end.y<27.5);assert(f.up.z<-.98);assert(f.axis.y>.98);assert.equal(f.own,null);assert(f.half*f.scale>4.5&&f.half*f.scale<6.5)}
+  assert.deepEqual(placeNails(finger(),{pads:[{...pad,under:9}],unitsPerMM:1}),[])
+})
+test('a nail that is a piece of its own is found, and measured',()=>{
+  const g=finger(1,true),[f]=placeNails(g,{pads:[pad],unitsPerMM:1});assert(f.own?.length>40);const first=g.attributes.position.count-f.own.length;assert(f.own.every(i=>i>=first))
+  assert(Math.abs(f.end.y-25.7)<.4,f.end.y);assert(Math.abs(f.long*f.scale-11.4)<.6,f.long*f.scale);assert(Math.abs(f.half*f.scale-(.7*8.4+.2))<.5,f.half*f.scale)
 })

@@ -323,7 +323,10 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   const back=v=>v.clone().multiplyScalar(unitsPerMM).toArray()
   const frame={wrist:back(wrist),across:across.toArray(),forward:forward.toArray(),normal:face.toArray(),
     width,length:palm,offset}
-  return {samples,links,tips,rims,slopes,profile,digits,skin,frame}
+  // The end of each digit, for whatever is drawn there: its last joint, the way it runs, the way its pad looks, and how
+  // thick it is next to a person's. under: how many points lie on the underside of a nail that is part of the mesh.
+  const ends=pads.filter(f=>!f.twin).map(({d,dip,axis,outward,p,under})=>({digit:d,under:under.length,dip:back(dip),axis:axis.toArray(),outward:outward.toArray(),R:p.R}))
+  return {samples,links,tips,rims,slopes,profile,digits,skin,frame,ends}
 }
 
 // The palm chart is a canonical 100 by 100 palm. X runs across the hand,

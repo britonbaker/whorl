@@ -442,7 +442,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   // Hand or foot: read it from the landmarks unless the caller says.
   part??=partFor(marks)
   const easy=PARTS[part]?.rest,sink=PARTS[part]?.taper,growth={value:1}
-  const {samples,links,tips,rims,slopes,skin,profile,digits,frame}=fitHand(g,marks,unitsPerMM,include,part)
+  const {samples,links,tips,rims,slopes,skin,profile,digits,frame,ends:pads}=fitHand(g,marks,unitsPerMM,include,part)
   // A named spacing becomes a number here, so the print ID records it.
   ridgeSpacing=spacingFor(ridgeSpacing,Math.sqrt(profile.width*profile.palm))
   // How many ridges start and stop on the way, and how much they wander, as a multiple of the usual.
@@ -464,7 +464,8 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   const chart=new BufferAttribute(new Float32Array(g.attributes.position.count*4),4)
   const coverage=new BufferAttribute(new Float32Array(chart.count*4),4)
   const rest=g.attributes.position,rows=digits.length>5?3:2
-  for(const [i,,,,weight] of skin)coverage.setXYZW(i,rest.getX(i),rest.getY(i),rest.getZ(i),weight)
+  for(let i=0;i<chart.count;i++)coverage.setXYZW(i,rest.getX(i),rest.getY(i),rest.getZ(i),0)
+  for(const [i,,,,weight] of skin)coverage.setW(i,weight)
   for(const [i,id,u,v] of rims)place(chart,i,id,u,v,rows)
   // How much print, below zero for the palm's.
   for(const [i,id,,,w] of samples)chart.setW(i,id===5?-w:w)
@@ -524,7 +525,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   }
   m.addEventListener('dispose',dispose)
   // Everything another layer needs to line up with this fit. Plain data.
-  const hand={part,side,unitsPerMM,palm:frame,landmarks:{wrist:list(marks.wrist),normal:list(marks.normal),
+  const hand={part,side,unitsPerMM,palm:frame,pads,landmarks:{wrist:list(marks.wrist),normal:list(marks.normal),
     fingers:marks.fingers.map(f=>f.map(list)),secondThumb:!!marks.secondThumb},
     solved:solved?{confidence:solved.confidence}:null}
   // Replace the palm relief in place. Pass null to clear it. No regrow.

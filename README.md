@@ -1,6 +1,6 @@
 # Whorl
 
-Fingerprints, creases and skin for any 3D hand. One call in Three.js. No textures, no UVs.
+Fingerprints, creases, skin and nails for any 3D hand. One call in Three.js. No textures, no UVs.
 
 [![A fingertip, half smooth and half with a fingerprint](images/split.jpg)](https://whorl.britonbaker.com)
 
@@ -29,6 +29,7 @@ mesh. Each character gets prints of its own, the same ones every time it loads.
 - **Ridges.** A different print on every finger, running on down into the palm.
 - **Creases.** Palm lines, finger folds and knuckles. The ridges thin out beside them.
 - **Skin.** Pores, fine lines, folds over the knuckles and uneven shine on the back of the hand. Set age, dryness, freckles and more.
+- **Nails.** A pink bed, a half moon, a cuticle and a pale edge, on a mesh that has none or on the ones it came with. Natural, buffed or painted. Skipped when your model has a skin texture.
 - **Palm color.** Palms are paler than the backs of hands, and the darker the skin, the bigger the difference. Skipped when your model has a skin texture.
 
 ```js
@@ -44,6 +45,7 @@ await addWhorl(character, {ridges: {resolution: 2}}) // close-ups
 whorl.growth = t                                     // 0 bare to 1 whole, to show them grow
 whorl.update()                                       // after posing: folds deepen as the hand closes. Pass seconds to ease them
 whorl.hands[0].skin.dryness = .6                     // most skin settings change at once
+whorl.hands[0].nails.polish('#8c1c2e')               // paint them; null takes it off
 whorl.hands[0].aim(camera, 'index')                  // look straight at a fingertip, or 'palm', or 'back'
 whorl.notes                                          // anything left out, and why
 ```
@@ -112,7 +114,7 @@ Tried on the Mixamo characters that come with the Three.js examples,
 [Humanoit](https://github.com/azakhary/humanoit), and Blender's CC0
 [human base meshes](https://www.blender.org/download/demo-files/) once rigged.
 
-More: [ridges](docs/ridges.md), [creases](docs/creases.md), [skin](docs/skin.md), [color](docs/tone.md), [baking](docs/bake.md), [adding a layer of your own](docs/layers.md).
+More: [ridges](docs/ridges.md), [creases](docs/creases.md), [skin](docs/skin.md), [color](docs/tone.md), [nails](docs/nails.md), [baking](docs/bake.md), [adding a layer of your own](docs/layers.md).
 
 ```
 npm install && npm test
