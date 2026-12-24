@@ -1,7 +1,7 @@
 # Add Whorl to a character's hands
 
-Instructions for a coding agent. Whorl adds fingerprints, creases, fine skin
-and palm color to hands in Three.js. One package, one call.
+Instructions for a coding agent. Whorl adds fingerprints, creases, fine skin,
+nails and palm color to hands in Three.js. One package, one call.
 
 ## 1. Check
 
