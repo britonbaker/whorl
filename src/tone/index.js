@@ -114,11 +114,12 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
       const pad=(a,b,s,t)=>Math.exp(-(((x-a)/s)**2)-(((y-b)/t)**2))
       blood=Math.max(blood,.32*pad(-24,34,17,20),.36*pad(29,30,13,24),.34*pad(3,68,30,9))
     }
-    // A soft band of pigment lies a few millimetres either way of the
-    // finger joints, on the ridged side.
-    if(left<1)for(const {c} of digits)for(const k of [1,2]){
+    // A soft band of pigment lies along the folds of the fingers, on the
+    // ridged side: the darkest marks there are on a dark palm. The fold
+    // before a fingertip lies some 6 mm short of its joint.
+    if(left<1)for(const [d,{c}] of digits.entries())for(const k of [1,2]){
       r.copy(q).sub(c[k]).divideScalar(mm);const u=c[k].clone().sub(c[k-1]).normalize(),a=r.dot(u)
-      if(r.lengthSq()-a*a<196)left+=(1-left)*.2*Math.exp(-((a/(k===1?4.5:3))**2))
+      if(r.lengthSq()-a*a<196)left+=(1-left)*(k===1?.34:.24)*Math.exp(-(((a+(k===1?.5:d?6:1.7))/(k===1?4.2:3))**2))
     }
     out[2*i]=1-fade*(1-left);out[2*i+1]=blood*smooth(-3,5,d[i])*(1+.8*lumps)
   }
@@ -192,8 +193,8 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
   shift+=toneAmount.z*vTonePigment.y*(.25+.55*deep)*(1.-min(left,1.))*${glsl(BLOOD)};
   shift+=extra*(1.-smoothstep(.1,.6,deep))*vec3(-.05,-.42,-.36)+toneAmount.z*vTonePigment.y*deep*(1.-min(left,1.))*vec3(0.,.04,.06);
   #ifdef WHORL_FOLD
-    // On dark skin the folds of the palm are thin purple brown lines.
-    shift+=toneAmount.y*deep*(1.-min(left,1.))*(mix(smoothstep(.3,.95,whorlFold),.42*whorlFold*whorlFold*whorlFold,jointed)*vec3(-.5,-.62,-.5)+mix(sqrt(max(0.,whorlFold)),whorlFold,jointed)*vec3(-.1,-.16,-.15));
+    // On dark skin the folds of the palm are soft purple brown lines, never black.
+    shift+=toneAmount.y*deep*(1.-min(left,1.))*(mix(smoothstep(.3,.95,whorlFold),.42*whorlFold*whorlFold*whorlFold,jointed)*vec3(-.2,-.27,-.23)+mix(sqrt(max(0.,whorlFold)),whorlFold,jointed)*vec3(-.13,-.19,-.17));
     // On light skin a fold has no pigment to show. It is a little darker
     // and warmer than the skin beside it, as on photographed palms.
     shift+=toneAmount.y*(1.-smoothstep(.1,.75,deep))*pow(whorlFold,1.5)*vec3(-.02,-.08,-.085);
