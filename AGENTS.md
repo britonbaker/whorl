@@ -155,7 +155,7 @@ Then check:
 | `landmarks` | for a mesh without bones |
 | `include` | `i => boolean`, to keep Whorl to some of the mesh's vertices |
 | `unitsPerMM` | mesh units in a millimeter. Worked out unless you say |
-| `skin` | `{age, dryness, shine, pores, freckles, spots, veins, redness, patches}`, each 0 to 1, and `depth` 0 to 2 |
+| `skin` | `{preset}`: `'closeup'`, `'character'`, `'crowd'` or `'cartoon'`. Then `{age, shine, redness, glow}`, each 0 to 1, and `{depth}` 0 to 2. More in [docs/skin.md](docs/skin.md) |
 | `ridges` | `{height}` 0 to 1.5, `{ridgeSpacing}` .7 to 2.5, `{patterns: ['whorl','loop','arch','reverse','loop']}` thumb first, `{resolution: 2}` for close-ups |
 | `creases` | `{depth}`, `{fine}`, each 0 to 2. The usual depth is .19 |
 | `tone` | palm color: `{contrast}` 0 to 2. Left off when the material has a color texture; `true` puts it on anyway |

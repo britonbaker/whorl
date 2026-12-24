@@ -54,6 +54,33 @@ vec3 skinDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
   vec3 s=vec3(.6,.42,.32);
   return max(irradiance+(clamp(vec3(dot(normalize(n-s.r*skinDelta),l),dot(normalize(n-s.g*skinDelta),l),dot(normalize(n-s.b*skinDelta),l)),0.,1.)-dotNL)*color,0.);
 }
+// Light under the skin. Set just before the lights are added up.
+uniform vec3 skinLook2; // x how much light goes through, y how much oil, z how red
+vec3 skinPlain=vec3(0.,0.,1.),skinWrap=vec3(0.),skinPast=vec3(0.),skinLit=vec3(0.);
+float skinOn=0.,skinThick=30.,skinOil=0.,skinOilWide=.1,skinShade=-1.,skinPale=1.;
+// What the lights leave out: light that enters skin beside a shadow's edge, or
+// on the far side of a finger, and comes out here. Red gets furthest.
+// Added to the matte light, so it works with any light and needs no second pass.
+vec3 skinUnder(vec3 l,vec3 color){
+  float shade=skinShade;skinShade=-1.;
+  if(skinOn<=0.)return vec3(0.);
+  if(shade<0.){skinLit=skinPast=color;shade=1.;}
+  float x=dot(skinPlain,l),in_=max(0.,-x);
+  // A light's edge blurred by the width of the wrap: exact for a box, and nothing outside it.
+  vec3 near=max(vec3(0.),skinWrap-abs(x)),sum=skinPast*near*near/max(vec3(1.e-4),4.*skinWrap);
+  // Straight through. A round finger is thin at its edge and thick in the middle, seen along the light.
+  vec3 through=exp(-in_*skinThick/vec3(6.5,1.7,1.05))*(1.-exp(-9.*in_*vec3(1.,1.,1.)));
+  sum+=skinLook2.x*mix(.4,1.,skinPale)*(.16+.3*in_)*through*skinPast;
+  // The edge of a cast shadow is blurred by the same light, reddest where it is darkest.
+  if(shade<1.)sum+=max(0.,x)*skinLit*(pow(vec3(shade),mix(vec3(1.),vec3(.5,.82,.95),min(1.,skinLook2.x)))-shade);
+  return skinOn*sum;
+}
+// A thin film of oil over the dull outer skin: a second, tighter shine.
+float skinFilm(vec3 n,vec3 v,vec3 l,float nl){
+  if(skinOil<=0.||nl<=0.)return 0.;
+  vec3 h=normalize(l+v);float nh=max(0.,dot(n,h)),vh=max(0.,dot(v,h)),nv=max(.05,dot(n,v)),a=skinOilWide*skinOilWide,d=nh*nh*(a-1.)+1.,f=1.-vh;
+  return skinOil*nl*(.028+.972*f*f*f*f*f)*a/(3.14159*d*d)/(4.*mix(nl*nv,1.,.5*skinOilWide)+.05)*smoothstep(0.,.2,nl);
+}
 // The folds over a joint that has been closed ten thousand times a year. They
 // run across the finger, bowed a little round the joint, and no two are alike:
 // a few are strong and the rest faint, their spacing is uneven, and each stops
@@ -96,8 +123,8 @@ vec3 skinSheet(vec2 at,vec2 dx,vec2 dy,float foot,vec4 k){
   vec4 o=textureGrad(skinNet,at/L,dx/L,dy/L);
   skinHere=o;
   // Corners, where lines and pores meet, are not dark dots.
-  float h=min(dot(o.rg,k.rg),.85*max(k.r,k.g))+.35*o.b*k.b,u=skinCut(textureGrad(skinNet,(at+vec2(e,0.))/L,dx/L,dy/L),k)-skinCut(textureGrad(skinNet,(at-vec2(e,0.))/L,dx/L,dy/L),k),v=skinCut(textureGrad(skinNet,(at+vec2(0.,e))/L,dx/L,dy/L),k)-skinCut(textureGrad(skinNet,(at-vec2(0.,e))/L,dx/L,dy/L),k);
-  vec2 s=-.5*vec2(u,v)/e;
+  float h=min(dot(o.rg,k.rg),.85*max(k.r,k.g))+.35*o.b*k.b,c=skinCut(o,k);
+  vec2 s=-vec2(skinCut(textureGrad(skinNet,(at+vec2(e,0.))/L,dx/L,dy/L),k)-c,skinCut(textureGrad(skinNet,(at+vec2(0.,e))/L,dx/L,dy/L),k)-c)/e;
   return vec3(dot(s,dx),dot(s,dy),h);
 }
 `
@@ -105,11 +132,15 @@ const fragment=`{
   float knuck=max(0.,vSkinField.y),gap=max(0.,-vSkinField.y);
   vec2 ax=dFdx(vSkinChart.xy),ay=dFdy(vSkinChart.xy),bx_=dFdx(vSkinChart.zw),by_=dFdy(vSkinChart.zw);
   vec2 jp=vSkinJoint.xy,jx=dFdx(jp),jy=dFdy(jp);
+  skinPlain=normal;
+  #ifdef WHORL_RIDGE_DELTA
+    skinPlain=normalize(normal-whorlRidgeDelta);
+  #endif
   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
   float foot=max(length(dx),length(dy))/(skinMM*vSkinScale);
   float bare=clamp(skinBare,0.,1.)*skinGrowth;
   // Past one, the third part says how near the very end of a digit this is. No fine skin there.
-  float digit=min(1.,vSkinField.z);float ends=smoothstep(0.,.8,vSkinField.z-1.),flesh=bare*smoothstep(-1.,0.,vSkinField.w);bare*=1.-ends;
+  float digit=min(1.,vSkinField.z);float ends=smoothstep(0.,.8,vSkinField.z-1.),flesh=bare*smoothstep(-1.,0.,vSkinField.w);bare*=1.-ends;skinOn=flesh;
   // Below nothing the skin has ended: the arm of a whole body, say.
   bare*=smoothstep(-1.,0.,vSkinField.w);
   #ifdef WHORL_VALLEY
@@ -118,20 +149,42 @@ const fragment=`{
   #endif
   // Relief fades out before it is too small to draw. Color does not.
   float cover=bare;bare*=1.-smoothstep(.5,1.6,foot);
+  #if SKIN_DETAIL < 1
+    bare=0.;
+  #endif
   // On the palm side, where the prints end, the skin is far finer than on the back.
-  bare*=1.-.75*smoothstep(.5,.78,vSkinField.x);
+  bare*=1.-.75*smoothstep(.5,.78,vSkinField.x)*(1.-.7*digit);
   // The net drifts and turns as it goes, so its lines never keep one direction for long.
   float wander=skinSoft(vSkinChart.xy/7.)-.5,uneven=skinSoft(vSkinChart.xy/11.+40.);
   vec2 drift=vec2(1.6*wander,3.*(uneven-.5)+.7*wander),fx=dFdx(drift),fy=dFdy(drift);
   // Blood shows on the back and sides, right to the fingertips. The palm side has a color of its own.
   float sides=1.-smoothstep(.4,.68,vSkinField.x),tint=cover*sides;flesh*=sides;
+  // Light spreads a few millimetres, which is far round a finger and a little way round the hand.
+  skinPale=smoothstep(.05,.42,dot(diffuseColor.rgb,vec3(.21,.72,.07)));
+  skinThick=mix(27.,15.,min(1.,digit))*(1.-.2*ends);skinWrap=skinLook2.x*mix(.55,1.,skinPale)*mix(vec3(.24,.09,.05),vec3(.55,.2,.11),digit);
+  // The ridged side is the oiliest: sweat has no hair to run down.
+  // From further off the ridges are too small to draw, and scatter it wide.
+  skinOil=skinOn*skinLook2.y*.5;skinOilWide=.022+.24*smoothstep(.02,.3,foot);
+  float ridged=skinOn*(1.-sides);
+  if(ridged>.01){
+    // Blood under a palm is mottled, a few millimetres to a cloud, and never one even pink.
+    float a=skinSoft(vSkinChart.zw/9.+20.),b=.5;
+    #if SKIN_DETAIL > 0
+      b=skinSoft(mat2(.8,.6,-.6,.8)*vSkinChart.zw/2.6+80.);
+    #endif
+    diffuseColor.rgb*=exp(ridged*skinMarks.z*(.7*(a-.5)+.5*(b-.5))*mix(vec3(-.06,-.13,-.1),vec3(-.05,-.27,-.21),skinPale));
+    skinOil*=mix(1.,(.4+1.2*a)*(.6+.8*b),1.-sides);
+  }
   if(max(cover,flesh)>.002){
     float old=skinLook.x,dry=max(0.,skinLook.y),oily=max(0.,-skinLook.y),big=knuck*(1.-digit);
     float light=dot(diffuseColor.rgb,vec3(.21,.72,.07)),pale=smoothstep(.06,.4,light);
     // The two sheets meet on the sides of the hand, along a ragged line.
     float t=smoothstep(.47,.53,vSkinField.x+.25*wander);
     // Pigment and blood are never even: soft clouds a few millimetres wide, and smaller ones in them.
-    float mottle=skinSoft(mat2(.8,.6,-.6,.8)*vSkinChart.xy/3.3+50.)-.5,speck=skinSoft(mat2(.6,.8,-.8,.6)*vSkinChart.xy/1.1+15.)-.5;
+    float mottle=skinSoft(mat2(.8,.6,-.6,.8)*vSkinChart.xy/4.6+50.)-.5,speck=0.;
+    #if SKIN_DETAIL > 0
+      speck=skinSoft(mat2(.6,.8,-.8,.6)*vSkinChart.xy/1.1+15.)-.5;
+    #endif
     vec3 r=vec3(0.),fold=vec3(0.);
     // Supple brown and dark skin: its lines are faint and come and go. Dry or old skin has them everywhere.
     float supple=(1.-pale)*(1.-smoothstep(.1,.6,dry))*(1.-old);
@@ -139,7 +192,7 @@ const fragment=`{
       // Softer from further off, and in pale skin, which light passes through more.
       vec4 k=skinDeep*mix(vec4(1.1,1.1,1.25,1.2),vec4(1.),smoothstep(.03,.1,foot))*(1.-.15*smoothstep(.035,.13,foot))*(1.-.22*pale);
       // Fingers are nearly smooth but for fine lines across. The big knuckles are blocky, and deep all over.
-      k*=mix(vec4(1.),vec4(.5,.42,.9,.8),digit)*mix(vec4(1.),vec4(1.25,1.25,1.,1.),knuck*digit)*(1.+vec4(1.2,1.5,.2,.2)*big);
+      k*=mix(vec4(1.),mix(vec4(.62,.5,.9,.8),vec4(.85,.7,1.1,.9),pale),digit)*mix(vec4(1.),vec4(1.25,1.25,1.,1.),knuck*digit)*(1.+vec4(1.2,1.5,.2,.2)*big);
       // Skin drawn tight over a bent joint loses most of its lines.
       float tight=smoothstep(.08,.6,vSkinBend)*knuck*vSkinJoint.w;k*=1.-.72*tight;
       // Nowhere is it equally strong for long.
@@ -152,13 +205,21 @@ const fragment=`{
       if(t>0.)r+=t*skinSheet(vSkinChart.zw+drift+skinShift.yx+17.,bx_+fx,by_+fy,foot,k);
       r.xy*=fine;
       // A finer net lies inside the first, turned against it, and under both the skin is softly uneven.
+      #if SKIN_DETAIL > 1
       {const mat2 F=mat2(1.05,1.36,-1.36,1.05),S=mat2(.36,.3,-.3,.36);vec2 at=t<.5?vSkinChart.xy:vSkinChart.zw,sx=t<.5?ax:bx_,sy=t<.5?ay:by_;at+=drift;sx+=fx;sy+=fy;
-        float inner=(1.-smoothstep(.06,.22,foot))*(1.-.6*tight)*(1.-.5*digit)*skinDeep.x/.03;
+        float inner=(1.-smoothstep(.06,.22,foot))*(1.-.6*tight)*(1.+mix(.5,1.2,pale)*digit)*skinDeep.x/.03;
         if(inner>.01)r+=vec3(1.,1.,.6)*skinSlope(F*at+7.,F*sx,F*sy,max(.08,foot),0.,inner*vec4(.0045,.006,0.,0.));
-        r.xy+=skinSlope(S*at+3.,S*sx,S*sy,1.28,5.,vec4(.15,.15,0.,0.)*(1.-.5*digit)).xy;}
+        r.xy+=skinSlope(S*at+3.,S*sx,S*sy,1.28,5.,vec4(.15,.15,0.,0.)*(1.+mix(.3,1.,pale)*digit)).xy;}
+      // Down the sides of a finger long fine lines run its length.
+      float flank=digit*smoothstep(.2,.4,vSkinField.x)*(1.-smoothstep(.6,.8,vSkinField.x))*(1.-smoothstep(.08,.25,foot));
+      if(flank>.02){const mat2 L=mat2(.05,1.15,.2,-.04);vec2 at=t<.5?vSkinChart.xy:vSkinChart.zw,sx=t<.5?ax:bx_,sy=t<.5?ay:by_;r+=vec3(1.,1.,.4)*skinSlope(L*(at+.8*drift)+31.,L*sx,L*sy,max(.06,foot),.6,flank*skinDeep.x*vec4(.9,.25,0.,0.));}
+      #endif
       // With age the skin gathers in long fine creases that cross, over everything finer.
       // They are shape, and only faintly darker inside.
       float loose=max(old,.75*gap*smoothstep(.03,.3,skinGrown));
+      #if SKIN_DETAIL < 2
+      loose=old;
+      #endif
       if(loose>.1){vec2 deep=(loose-.1)*1.11*(1.-.7*tight)*(1.-.35*digit)*(1.+.9*gap)*vec2(.09*(.3+1.4*uneven),old>.02?.09*(.3+1.4*skinSoft(vSkinChart.xy/9.+70.)):0.);
         // No two creases keep an even distance for long.
         vec2 stray=vec2(1.,2.4)*vec2(wander,uneven-.5);if(old>.02)stray.y+=.9*(skinSoft(vSkinChart.xy/3.7+12.)-.5);else stray.y+=.9*mottle;
@@ -168,10 +229,12 @@ const fragment=`{
       if(dry>.15){vec4 plump=smoothstep(.15,1.,dry)*(1.-.75*smoothstep(.1,.5,foot))*(1.-.6*tight)*(1.-.5*digit)*(.6+.8*uneven)*vec4(.13,.13,0.,0.);
         if(t<1.)r.xy+=(1.-t)*skinSlope(vSkinChart.xy+drift+skinShift,ax+fx,ay+fy,max(.12,foot),2.3,plump).xy;
         if(t>0.)r.xy+=t*skinSlope(vSkinChart.zw+drift+skinShift.yx+17.,bx_+fx,by_+fy,max(.12,foot),2.3,plump).xy;}
+      #if SKIN_DETAIL > 1
       // From very near, the outermost skin is a crisscross of tiny flakes, and their edges catch the light.
       float flakes=1.-smoothstep(.032,.055,foot);
       if(flakes>0.){const mat2 C=mat2(2.5,1.1,-1.1,2.5);vec4 lift=flakes*(.6+.8*uneven)*(.45+.55*pale)*vec4(.018,.022,0.,0.);
         if(t<.5)r.xy+=skinSlope(C*vSkinChart.xy,C*ax,C*ay,.08,0.,lift).xy;else r.xy+=skinSlope(C*vSkinChart.zw,C*bx_,C*by_,.08,0.,lift).xy;}
+      #endif
       if(vSkinJoint.w>.01&&knuck>.01){
         float who=floor(vSkinJoint.z/4.+.01),kind=floor(vSkinJoint.z-4.*who+.5);
         if(kind>.5){vec3 f=skinFolds(jp,kind,who,wander,skinSoft(jp/2.3+7.*who)-.5,foot)*smoothstep(0.,1.,vSkinJoint.w)*smoothstep(0.,.5,knuck)*skinFold*(1.-.88*smoothstep(.05,.85,vSkinBend));
@@ -181,25 +244,25 @@ const fragment=`{
     }
     // Color, from the deepest up: blood, veins, pigment, then the dry outer skin.
     vec3 shift=vec3(0.);
-    float back=(1.-smoothstep(.3,.46,vSkinField.x)),cloud=max(0.,vSkinField.w)-.5;
+    float back=(1.-smoothstep(.3,.46,vSkinField.x)),cloud=max(-.2,vSkinField.w-.5)*smoothstep(-.5,.4,vSkinField.w); // Eased out where the skin ends, or a band of color would cross the wrist.
     shift+=(.13*(uneven-.5)+.1*mottle+.07*speck)*skinOwn.z*mix(vec3(.75,1.,1.15),vec3(.24,.7,.7),pale);
     // Over each joint an uneven oval: blood shows through light skin there, and pigment gathers in brown and dark skin.
     // How strong differs from joint to joint and from person to person.
     // On very light skin the red is wider and fainter: small and strong, it looks sore.
-    float fair=smoothstep(.42,.62,light),oval=0.,rim=0.,ragged=1.1*mottle+.8*speck+.5*wander;
+    float fair=smoothstep(.42,.62,light),oval=0.,rim=0.,ragged=.7*mottle+.2*speck+.5*wander;
     if(vSkinJoint.w>.01){
       float who=floor(vSkinJoint.z/4.+.01),kind=floor(vSkinJoint.z-4.*who+.5),mine=fract(sin(who*12.9898+kind*4.1+skinOwn.w)*43758.5453);
-      vec2 at=(jp-vec2(kind<.5?-1.:0.,0.))/(kind<.5?vec2(11.,4.8):kind<1.5?vec2(6.5,5.6):vec2(4.,5.));
+      vec2 at=(jp-vec2(kind<.5?-1.:0.,0.))/(kind<.5?vec2(13.,8.):kind<1.5?vec2(9.,8.):vec2(6.,7.));
       // Blood is ragged. Pigment is broad and soft, and much the same on every joint.
       float far=length(at)*mix(kind<.5?.5:.72,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.42:.55)+.2*mine,.4+.9*mine,pale)*(kind>1.5?.6:1.)*(1.-.4*fair)*vSkinJoint.w;
-      if(kind<.5)rim=smoothstep(.9,1.6,far)*smoothstep(3.,1.8,far)*vSkinJoint.w;
+      if(kind<.5)rim=smoothstep(.9,1.6,far)*(1.-smoothstep(1.8,3.,far))*vSkinJoint.w;
     }
-    float blood=skinMarks.z*skinOwn.x*(.78*oval*(1.+.9*speck+.6*mottle)+.42*digit+.35*ends+.45*cloud*skinOwn.z+.5*mottle*skinOwn.z);
+    float blood=skinMarks.z*skinOwn.x*(.3*oval*(1.+.4*mottle)+.34*digit*(.75+uneven)+.45*ends+.75*cloud*skinOwn.z+.22*mottle*skinOwn.z);
     // On very light skin yellow, or a greenish vein, soon looks like a bruise.
     float sallow=skinOwn.y*(1.-.85*fair)*(.55*gap+.4*rim+.35*max(0.,-cloud))*(1.-digit)*(1.-oval);
     shift+=blood*mix(vec3(-.05,-.1,-.08),vec3(-.17,-.43,-.36),pale)+sallow*mix(vec3(.05,.03,-.06),vec3(-.03,-.085,-.2),pale)*min(1.5,2.*skinMarks.z);
     shift-=oval*(1.-pale)*vec3(.27,.36,.4);
-    if(skinMarks.x>.01){
+    if(SKIN_DETAIL>0&&skinMarks.x>.01){
       // The net again, turned along the hand and drawn very large, makes a fair web of veins.
       float v=textureLod(skinNet,(vSkinChart.yx+vec2(210.,65.)+skinShift)/${(NET.mm*24).toFixed(1)},1.2).r;
       v=smoothstep(.12,.62,v)*(1.-digit)*(1.-.8*knuck)*back*(.35+uneven);
@@ -230,7 +293,7 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
     if(patches>0.)diffuseColor.rgb=mix(diffuseColor.rgb,max(base,mix(base,mix(vec3(.6,.34,.25),vec3(.78,.49,.39),pale),mix(.85,.4,pale))*(1.+vec3(.1,.35,.4)*cloud-vec3(0.,.12,.1)*(uneven+knuck-.4))),tint*patches);
     float inkPale=max(pale,patches),pore=smoothstep(.62,.95,skinHere.b)*bare;
     // Dry skin lifts in small pale flakes on the faces between its lines.
-    float chalk=dry*bare*smoothstep(.35,.85,uneven)*smoothstep(.46,.3,skinHere.a);
+    float chalk=dry*bare*smoothstep(.35,.85,uneven)*(1.-smoothstep(.3,.46,skinHere.a));
     diffuseColor.rgb*=exp(-skinInk*(r.z*(1.-.6*digit)+fold.z)*mix(vec3(.95,1.15,1.2)*(1.-.1*supple),vec3(.13,.26,.25),inkPale)-skinMarks.w*pore*mix(vec3(.1,.13,.14),vec3(.03,.07,.08),inkPale));
     diffuseColor.rgb+=(.08*chalk*(1.-smoothstep(.05,.2,foot))+.03*dry*cover)*(vec3(.62,.58,.55)-diffuseColor.rgb)*step(diffuseColor.r,.62);
     // Shine: oily or thin old skin is glossier, dry skin is matte, and no two faces between the lines are quite alike.
@@ -239,6 +302,13 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
     float shiny=clamp(roughnessFactor+cover*(.04+.06*(1.-facing)-.32*skinShine+.1*dry-.17*oily-.06*old*(1.-dry)+.1*(uneven-.5)+.08*mottle)+bare*facing*(.3*(skinHere.a-.5)+.1*skinHere.b+.1*skinHere.r)-.05*near*bare,min(roughnessFactor,.3),1.);
     // Relief too small to draw still scatters the light, so it makes the shine broader and dimmer.
     float rough2=shiny*shiny;roughnessFactor=min(1.,sqrt(sqrt(rough2*rough2+cover*(.015+.045*smoothstep(.05,.4,foot))*min(2.,skinDeep.x/.025))));
+    // Oil gathers on the fingers and in the lines, and hardly at all on the dry skin over a joint.
+    skinOil=skinOn*skinLook2.y*max(0.,.25+.55*uneven+.5*speck+.7*(skinHere.a-.5)*bare)*(1.-.65*knuck)*mix(.7,1.,digit)*mix(.7,1.,pale)*(1.-.6*dry)*(1.-.35*skinHere.r*bare);
+    float film=.4+.1*dry-.08*oily;film*=film;skinOilWide=min(1.,film*film+cover*(.004+.16*smoothstep(.015,.25,foot))*min(2.,skinDeep.x/.025));
+    // With no relief to break it up, the shine is spread instead, or it would look like plastic.
+    #if SKIN_DETAIL < 1
+      skinOilWide+=.09*cover;skinOil*=.8;
+    #endif
     vec3 bx=cross(dy,normal),by=cross(normal,dx);float det=dot(dx,bx);
     if(abs(det)>1.e-16){
       vec3 eye=normalize(vViewPosition),bent=skinMM*vSkinScale*(fold.x*bx+fold.y*by)/det;
@@ -257,6 +327,20 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
   }
 }
 #include <lights_physical_fragment>`
+
+// A term every light adds is written once, in the function they share. Area lights have their own, further up.
+function once(text,at,to){const i=text.lastIndexOf(at);return i<0?text:text.slice(0,i)+to+text.slice(i+at.length)}
+// A finger lit from behind lies in its own shadow. Look the shadow up again
+// from a finger's width nearer the light: past the finger itself, but not
+// past anything else in the way, so nothing glows behind a wall.
+const SHADED=/directLight\.color \*= (\( directLight\.visible && receiveShadow \)) \? (getShadow\( directionalShadowMap\[ i \][^;]*?)directionalLightShadow\.shadowBias([^;]*?\)) : 1\.0;/
+const past=(_,when,a,b)=>`skinShade = ${when} ? ${a}directionalLightShadow.shadowBias${b} : 1.0;
+		skinLit = directLight.color; skinPast = directLight.color * skinShade;
+		if ( ${when.slice(1,-1)} && skinOn > 0. && skinShade < 1. && dot( skinPlain, directLight.direction ) < .55 ) {
+			vec3 skinRow = vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z );
+			skinPast = directLight.color * ${a}directionalLightShadow.shadowBias - ( skinThick + 3. ) * skinMM * vSkinScale * length( skinRow )${b};
+		}
+		directLight.color *= skinShade;`
 
 const nets=new Map()
 // One net per seed, shared by every hand that asks for it.
@@ -287,6 +371,8 @@ async function netFor(seed){
 // shine      0 to 1
 // veins      0 to 1, their color only
 // redness    0 to 1, over the knuckles and in patches
+// glow       0 to 1, light under the skin: soft red shadow edges, fingers that shine through
+// preset     'closeup', 'character', 'crowd' or 'cartoon'. Set when bound.
 // patches    0 to 1, skin without pigment, as in vitiligo
 // fade       set when bound: millimetres over which the skin ends at the open edge of a hand cut from a body
 // Each can be changed at any time: skin.age=.8, or skin.set({age:.8,dryness:.6}).
@@ -351,9 +437,21 @@ export function roomFor(s,r,more=1){
 // Call update() after posing: skin over a bent joint is drawn smooth.
 // A hand that cannot be fitted is left as it was, and skin.skipped says why.
 // Only settings out of range throw.
-export async function addSkin(mesh,{whorl,seed=0,depth=1,age=.35,dryness=.35,freckles=0,spots=null,pores=.5,shine=.5,veins=.3,redness=.5,patches=0,fade=0,side,unitsPerMM,landmarks,include}={}){
+// Where the hand will be seen. Each is a starting point: any setting given beside it wins.
+// detail: 2 everything, 1 the lines and folds without the finest skin, 0 color and light alone.
+export const PRESETS={
+  closeup:{detail:2},
+  character:{detail:1,depth:.9},
+  crowd:{detail:0},
+  cartoon:{detail:0,depth:.4,age:.1,veins:0,pores:0,shine:.3,redness:.6,glow:.8}
+}
+export async function addSkin(mesh,options={}){
+  const name=options.preset??'closeup';if(!Object.hasOwn(PRESETS,name))throw RangeError('preset must be one of '+Object.keys(PRESETS).join(', '))
+  const given=Object.fromEntries(Object.entries(options).filter(([,v])=>v!==undefined));return bindSkin(mesh,{...PRESETS[name],...given,detail:PRESETS[name].detail})
+}
+async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,freckles=0,spots=null,pores=.5,shine=.5,veins=.3,redness=.5,patches=0,glow=.5,fade=0,side,unitsPerMM,landmarks,include}){
   checkDepth(depth);seedOf(seed);if(!(fade>=0&&fade<=200))throw RangeError('fade must be between zero and 200 millimetres')
-  const look={age,dryness,freckles,spots,pores,shine,veins,redness,patches};checkLook(look)
+  const look={age,dryness,freckles,spots,pores,shine,veins,redness,patches,glow};checkLook(look)
   const no=refusal(mesh);if(no)return without(mesh,no,look,depth)
   const {geometry:g,material:m}=mesh,rnd=random(seedOf(seed)^0x51ab)
   let hand,laid,net,read
@@ -375,22 +473,22 @@ export async function addSkin(mesh,{whorl,seed=0,depth=1,age=.35,dryness=.35,fre
   // Depths in millimetres: lines across, slanting lines, finest lines, pores.
   const deep={value:new Vector4()},ink={value:0},fold={value:1},grown={value:1},J=knuckles.length,joints=knuckles.flatMap((j,i)=>[new Vector4(...j.at,j.kind+4*i),new Vector4(...j.run,0),new Vector4(...j.side,0)]),shift={value:new Vector2(rnd()*NET.mm,rnd()*NET.mm)}
   // What this seed makes of the settings: the same ones never give two people the same skin.
-  const own=[0,0,0,0,0,0].map(()=>rnd()-.5),skinLook={value:new Vector4()},skinOwn={value:new Vector4(1+.5*(rnd()-.5),1+.8*(rnd()-.5),1+.7*(rnd()-.5),rnd()*97)},skinMarks={value:new Vector4()},skinShine={value:0},skinGrown={value:0},ease=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+  const own=[0,0,0,0,0,0].map(()=>rnd()-.5),skinLook={value:new Vector4()},skinOwn={value:new Vector4(1+.5*(rnd()-.5),1+.8*(rnd()-.5),1+.7*(rnd()-.5),rnd()*97)},skinMarks={value:new Vector4()},skinShine={value:0},skinLook2={value:new Vector3(1,1,1)},skinGrown={value:0},ease=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
   const spotted=()=>look.spots??Math.min(1,ease(.55,1,Math.min(1,Math.max(0,look.age+.08*own[0])))*(.7+.6*(own[3]+.5)))
   function dress(){
     const a=Math.min(1,Math.max(0,look.age+.08*own[0])),old=ease(.35,1,a),young=1-ease(0,.35,a),dry=(look.dryness+.14*own[1]-.35)/(look.dryness<.35?.35:.65),k=depth*(1-.5*young)
     deep.value.set(.025*(1+.4*old+.6*Math.max(0,dry)),.024*(1+.2*old+.6*Math.max(0,dry)),.02*(1+.5*Math.max(0,dry))*(1-.3*old),.04*(1+.25*Math.max(0,-dry))).multiplyScalar(k)
     ink.value=20*(1-.2*old)*(1-.3*Math.max(0,dry));fold.value=k*(1+.55*old)
     skinLook.value.set(old,Math.min(1,Math.max(-1,dry)),Math.min(1,look.freckles&&look.freckles*(1+.3*own[2])),spotted())
-    skinMarks.value.set(Math.min(1,look.veins*(1+.5*old)*(1+.4*own[4])),look.patches,2*look.redness*(.95+.3*own[5]),2*look.pores);skinShine.value=look.shine-.5;skinGrown.value=a
+    skinMarks.value.set(Math.min(1,look.veins*(1+.5*old)*(1+.4*own[4])),look.patches,2*look.redness*(.95+.3*own[5]),2*look.pores);skinShine.value=look.shine-.5;skinLook2.value.set(2*look.glow,1.05*look.shine*(1+.3*own[1]),1);skinGrown.value=a
   }
   const set=d=>{checkDepth(d);depth=d;dress()}
   set(depth)
-  const prev=m.onBeforeCompile,key=m.customProgramCacheKey,cache=()=>key.call(m)+'/whorl-skin-9/'+J
+  const prev=m.onBeforeCompile,key=m.customProgramCacheKey,cache=()=>key.call(m)+'/whorl-skin-10/'+detail+'/'+J
   function hook(s,r){
     prev.call(this,s,r)
     const full=roomFor(s,r);if(full){if(!skin.skipped)console.warn('whorl-skin left '+(mesh.name||'a hand')+' as it was: '+full);skin.skipped=full;return}
-    Object.assign(s.uniforms,{skinNet:{value:net.t},skinMM:{value:hand.unitsPerMM},skinShift:shift,skinDeep:deep,skinInk:ink,skinFold:fold,skinGrowth:grown,skinJoints:{value:joints},skinLook,skinMarks,skinShine,skinGrown,skinOwn})
+    Object.assign(s.uniforms,{skinNet:{value:net.t},skinMM:{value:hand.unitsPerMM},skinShift:shift,skinDeep:deep,skinInk:ink,skinFold:fold,skinGrowth:grown,skinJoints:{value:joints},skinLook,skinMarks,skinShine,skinGrown,skinOwn,skinLook2})
     s.vertexShader='uniform float skinMM;uniform vec4 skinJoints['+3*J+'];varying vec4 vSkinJoint;varying float vSkinBend;attribute vec4 skinChart;attribute vec4 skinField;varying vec4 vSkinChart;varying vec4 vSkinField;varying float vSkinScale;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 vSkinChart=skinChart;// A mesh that shares this material but was never bound reads all zeros, and shows no skin.
 vSkinField=vec4(skinField.xyz,skinChart==vec4(0.)?-2.:skinField.w<1.?skinField.w:.5);
@@ -406,7 +504,13 @@ vSkinScale=length(modelMatrix[0].xyz);
     let text=s.fragmentShader.replace('#include <lights_physical_pars_fragment>',ShaderChunk.lights_physical_pars_fragment)
     const light='reflectedLight.directDiffuse += irradiance * '
     if(text.split(light).length===2)text=text.replace(light,'reflectedLight.directDiffuse += skinDiffuse( irradiance, dotNL, geometryNormal, directLight.direction, directLight.color ) * ')
-    s.fragmentShader=declarations+text.replace('#include <lights_physical_fragment>',()=>fragment)
+    // One more term beside each of the two that every light adds, whoever else has changed them.
+    const matte='reflectedLight.directDiffuse +=',gloss='reflectedLight.directSpecular +=',paint=text.includes('material.diffuseContribution')?'material.diffuseContribution':'material.diffuseColor'
+    text=once(text,matte,'reflectedLight.directDiffuse += skinUnder( directLight.direction, directLight.color ) * RECIPROCAL_PI * '+paint+';\n\t'+matte)
+    text=once(text,gloss,'reflectedLight.directSpecular += directLight.color * skinFilm( geometryNormal, geometryViewDir, directLight.direction, dotNL );\n\t'+gloss)
+    // A crowd goes without the second look at the shadow.
+    if(detail)text=text.replace('#include <lights_fragment_begin>',()=>ShaderChunk.lights_fragment_begin.replace(SHADED,past))
+    s.fragmentShader='#define SKIN_DETAIL '+detail+'\n'+declarations+(text.includes('skinRow')?'#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\nuniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];\n#endif\n':'')+text.replace('#include <lights_physical_fragment>',()=>fragment)
   }
   const update=()=>read().forEach((b,i)=>joints[3*i+1].w=b)
   update()

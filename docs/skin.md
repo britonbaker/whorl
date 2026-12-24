@@ -3,8 +3,8 @@
 > This page is about one layer on its own, `addSkin`. With `addWhorl`, which most people want, its settings go under `skin: {}` and its handle is `whorl.hands[i].skin`. Start with [AGENTS.md](../AGENTS.md).
 
 Pores and fine lines on the back of the hand and up the wrist, folds over the
-finger joints, uneven shine, and the marks that make one person's skin unlike
-another's. `addWhorl` lays it last. On its own:
+finger joints, light that goes a little way into the skin, uneven oil, and the
+marks that make one person's skin unlike another's. `addWhorl` lays it last. On its own:
 
 ```js
 import {addRidges, addSkin} from 'whorl-three'
@@ -18,24 +18,61 @@ skin.dispose()
 If you bind the layers yourself, give `addCreases` `knuckles: false`: the skin
 draws the folds over the knuckles.
 
+## Start from where the hand will be seen
+
+```js
+await addWhorl(character, {skin: {preset: 'character', age: .6}})   // anything given beside a preset wins
+```
+
+| `preset` | For | What it draws | Cost, RTX 3080 Ti at 1080p |
+| --- | --- | --- | --- |
+| `closeup` (default) | A hero hand, a finger filling the screen | Everything | .19 ms |
+| `character` | A game character, a hand at arm's length | Lines, folds and color, without the finest skin | .16 ms |
+| `crowd` | Many hands, phones | Color, light and shine. No relief | .06 ms |
+| `cartoon` | Stylized hands | As `crowd`, with clean color and more light under the skin | .06 ms |
+
+The preset is set when bound, because each has a shader of its own.
+
 ## Controls
 
 Each can be given to `addSkin` or changed at any time on what it returns:
-`skin.age = .8`, or several at once with `skin.set({age: .8, dryness: .6})`.
-`skin.look` reads them all.
+`skin.age = .8`, or several at once with `skin.set({age: .8, shine: .3})`.
+`skin.look` reads them all. These five are all most hands need.
 
 | Name | Range | Default | What it does |
 | --- | --- | --- | --- |
-| `depth` | 0 to 2 | 1 | Strength of all the relief |
 | `age` | 0 to 1 | .35 | 0 a child, .35 a young adult, 1 very old. Long fine creases that cross, fewer fine lines, age spots |
+| `depth` | 0 to 2 | 1 | Strength of all the relief |
+| `shine` | 0 to 1 | .5 | How oily the skin looks |
+| `redness` | 0 to 1 | .5 | Blood: over the knuckles, in the fingertips, and in soft clouds over back and palm |
+| `glow` | 0 to 1 | .5 | Light under the skin: soft red shadow edges, and fingers that shine through when lit from behind |
+
+Fine tuning:
+
+| Name | Range | Default | What it does |
+| --- | --- | --- | --- |
 | `dryness` | 0 to 1 | .35 | 0 oily, 1 dry: plump little faces between deeper lines, pale flakes, less shine |
-| `shine` | 0 to 1 | .5 | How glossy the surface is |
+| `veins` | 0 to 1 | .3 | Color of the veins. Their shape is the mesh's business |
 | `pores` | 0 to 1 | .5 | How dark the pores are |
 | `freckles` | 0 to 1 | 0 | Small spots of pigment |
 | `spots` | 0 to 1 | follows `age` | Age spots, in clusters. Set to `null` to follow age again |
-| `veins` | 0 to 1 | .3 | Color of the veins. Their shape is the mesh's business |
-| `redness` | 0 to 1 | .5 | Over the knuckles, and in faint patches |
 | `patches` | 0 to 1 | 0 | Skin without pigment, as in vitiligo |
+
+## Light
+
+Two things are added to what every Three.js light already does, in the same
+material: no second pass, no extra texture, no change to the scene.
+
+- Light that goes into the skin beside a shadow's edge, or on the far side of a
+  finger, comes out here, red furthest. Less of it on dark skin. A hand's own
+  shadow does not stop the glow, but a wall does. That works for directional lights;
+  behind point and spot lights that cast shadows the glow stays faint.
+- A thin film of oil over the duller skin: a second, tighter shine. It is
+  uneven, drier over the joints, and spreads as the hand gets smaller, so it does
+  not glitter.
+
+If your own shader already wraps light round the skin, take that out. Neither
+can be baked, since both depend on the light.
 
 For an age in years use `addWhorl(character, {age: 78})`: 8 is about .06 here,
 25 is .35, 50 is .62 and 80 is .95, with fewer age spots than `spots` gives when

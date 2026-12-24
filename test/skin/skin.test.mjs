@@ -99,3 +99,17 @@ test('a hand that cannot have skin is left alone, with the reason',async()=>{
     await assert.rejects(addSkin(mesh,{age:3}),RangeError)
   }finally{console.warn=warn}
 })
+test('presets are starting points, and light under the skin can be changed at any time',async()=>{
+  const hand=()=>{const {g,marks}=cartoon(3),b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(g.position,3));b.setIndex(new T.BufferAttribute(g.index,1));return [new T.Mesh(b,new T.MeshStandardMaterial()),marks]}
+  const text=[]
+  for(const preset of ['closeup','character','crowd','cartoon']){
+    const [mesh,landmarks]=hand(),skin=await addSkin(mesh,{landmarks,preset,age:.2});assert.equal(skin.skipped,null);assert.equal(skin.age,.2)
+    const s={uniforms:{},vertexShader:T.ShaderLib.physical.vertexShader,fragmentShader:T.ShaderLib.physical.fragmentShader};mesh.material.onBeforeCompile(s);text.push(s.fragmentShader)
+    // Each light adds its share once, and the terms are really in the shader.
+    assert.equal(s.fragmentShader.split('skinUnder( directLight').length,2);assert.equal(s.fragmentShader.split('skinFilm( geometryNormal').length,2)
+    assert.equal(s.fragmentShader.includes('skinRow'),/closeup|character/.test(preset))
+    skin.glow=0;assert.equal(s.uniforms.skinLook2.value.x,0);skin.shine=0;assert.equal(s.uniforms.skinLook2.value.y,0);skin.dispose()
+  }
+  assert.ok(text[0].startsWith('#define SKIN_DETAIL 2')&&text[1].startsWith('#define SKIN_DETAIL 1')&&text[2].startsWith('#define SKIN_DETAIL 0'))
+  const [mesh,landmarks]=hand();await assert.rejects(addSkin(mesh,{landmarks,preset:'hero'}),RangeError)
+})
