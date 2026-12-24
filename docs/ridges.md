@@ -254,7 +254,7 @@ whorl.dispose()       // put the material and geometry back
 
 ## What it costs
 
-- **Download.** `dist/whorl.js` is 269 KB minified, 111 KB gzipped, with every layer, baking and the workers inside.
+- **Download.** `dist/whorl.js` is 275 KB minified, 114 KB gzipped, with every layer, baking and the workers inside.
   Three.js is a peer dependency.
 - **Start-up.** Ridges are grown once in a worker. On the development
   machine that took about one second at resolution 1 and two at resolution 2.

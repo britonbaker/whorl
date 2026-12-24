@@ -171,3 +171,4 @@ Then check:
 - **A layer is missing:** read `whorl.notes`, after the first frame has been drawn. A material with many texture maps can leave a graphics card no room.
 - **Prints on the back of the hand:** `normal` points the wrong way.
 - **GLTFLoader changes bone names:** `mixamorig:RightHand` becomes `mixamorigRightHand`. Whorl reads either.
+- On the Three.js mannequin, Xbot.glb, torn scraps on the right middle finger's last joint are the file's own: that joint is in it twice. Look at the left hand.

@@ -56,7 +56,8 @@ function draw() {
   renderer.setSize(innerWidth, innerHeight)
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
-  const hand = whorl.hands.find(h => h.side === 'right') ?? whorl.hands[0]
+  // The left: this mannequin's right middle finger has one joint in it twice, and the two flicker.
+  const hand = whorl.hands.find(h => h.side === 'left') ?? whorl.hands[0]
   const a = hand.aim(camera, view)
   // Ridges need light from the side.
   light.position.copy(a.position).addScaledVector(a.normal, 200 * a.mm).addScaledVector(a.up, 300 * a.mm)
