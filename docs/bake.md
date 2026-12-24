@@ -55,6 +55,9 @@ skinning are kept. Animations are too, if you hand them to the exporter
 
 ## Good to know
 
+- It takes 4 to 10 seconds, and the page goes on running meanwhile.
+  It also works in a worker, with a `WebGLRenderer` on an `OffscreenCanvas`:
+  that is how whorl.britonbaker.com hands a visitor's character back.
 - Toon materials can't be baked: their shading isn't a texture.
 - A see-through material keeps its opacity setting, but not see-through parts of its color texture.
 - Each hand gets textures of its own. Bake one and clone it for a crowd.
