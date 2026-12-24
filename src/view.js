@@ -43,7 +43,9 @@ export function spots(mesh,ridges,which){
     for(const b of roots)b.updateWorldMatrix(true,true)
     mesh.updateWorldMatrix(true,false);if(mesh.isSkinnedMesh)mesh.updateMatrixWorld(true)
   }
-  function at(name='palm'){
+  // A baked hand has its points in another order; these are the live one's.
+  function at(name='palm'){const now=mesh.geometry;mesh.geometry=g;try{return find(name)}finally{mesh.geometry=now}}
+  function find(name){
     const {index,out,along}=spot(name);pose()
     const normal=moved(index,out.clone().multiplyScalar(u)),up=moved(index,along.clone().multiplyScalar(u)),mm=normal.length()
     normal.normalize();up.addScaledVector(normal,-up.dot(normal)).normalize()

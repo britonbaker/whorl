@@ -5,7 +5,7 @@ and palm color to hands in Three.js. One package, one call.
 
 ## 1. Check
 
-- Three.js 0.181.2 to 0.188, drawn with `WebGLRenderer`. `WebGPURenderer` is not supported.
+- Three.js 0.181.2 to 0.188, drawn with `WebGLRenderer`. `WebGPURenderer` can only draw hands that were baked first (`docs/bake.md`).
 - The hands use `MeshStandardMaterial`, `MeshPhysicalMaterial` or `MeshToonMaterial`, one material per mesh. Convert them if not. Custom shaders, such as VRM's MToon, are not supported.
 
 ## 2. Install

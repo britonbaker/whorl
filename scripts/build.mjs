@@ -6,11 +6,11 @@ import {fileURLToPath} from 'node:url'
 import {dirname,resolve} from 'node:path'
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),at=f=>resolve(root,f),read=f=>readFileSync(at(f),'utf8')
 const text=async o=>(await build({bundle:true,minify:true,write:false,target:'es2022',...o})).outputFiles[0].text
-const WORKERS={ridges:'',skin:''}
+const WORKERS={ridges:'',skin:'',bake:''}
 for(const k in WORKERS){WORKERS[k]=await text({entryPoints:[at(`src/${k}/worker.js`)],format:'iife'});if(/Vector3/.test(WORKERS[k]))throw Error('The worker must not pull in Three.js')}
 const spawn="const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})",end='}finally{worker.terminate()'
-const inline={name:'worker',setup(b){b.onLoad({filter:/src[\\/](ridges|skin)[\\/]index\.js$/},({path})=>{
-  const of=path.match(/(ridges|skin)[\\/]index\.js$/)[1],s=read(`src/${of}/index.js`);if(!s.includes(spawn)||!s.includes(end))throw Error('Worker call site moved')
+const inline={name:'worker',setup(b){b.onLoad({filter:/src[\\/](ridges|skin|bake)[\\/]index\.js$/},({path})=>{
+  const of=path.match(/(ridges|skin|bake)[\\/]index\.js$/)[1],s=read(`src/${of}/index.js`);if(!s.includes(spawn)||!s.includes(end))throw Error('Worker call site moved')
   return {contents:s.replace(spawn,()=>'const url=URL.createObjectURL(new Blob(['+JSON.stringify(WORKERS[of])+'],{type:"text/javascript"}));const worker=new Worker(url)').replace(end,'}finally{worker.terminate();URL.revokeObjectURL(url)')}})}}
 mkdirSync(at('dist'),{recursive:true})
 const lib=await text({entryPoints:[at('src/index.js')],format:'esm',external:['three','whorl-solve'],plugins:[inline]})

@@ -9,6 +9,7 @@ import {findHands,unitsFor,whyNone,cloneMaterial} from './character.js'
 import {checkOptions,checkColor,forAge} from './options.js'
 import {spots} from './view.js'
 import {settleTips} from './tips.js'
+import {bakeHand} from './bake/index.js'
 export * from './ridges/index.js'
 export {addCreases,palmCreases,digitCreases,STYLES} from './creases/index.js'
 export {addTone,nailColor} from './tone/index.js'
@@ -70,6 +71,9 @@ export async function addWhorl(object,options={}){
     set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v}},
     // After posing: folds deepen as the hand closes, and skin draws smooth over the knuckles. Optional.
     update(dt){for(const h of hands){h.creases?.update(dt);h.skin?.update()}},
+    // Into ordinary textures: from here on the hands are plain meshes with plain materials, to save as a GLB, to clone, or to
+    // draw in any renderer. {size: 4096} for close-ups. undo() brings the live ones back.
+    async bake(renderer,options){const done=[];try{for(const h of hands)done.push(await h.bake(renderer,options))}catch(e){for(const d of done)d.undo();throw e}return {hands:done,undo(){for(const d of done)d.undo()}}},
     dispose(){for(const h of [...hands].reverse())h.dispose()}
   }
 }
@@ -151,7 +155,7 @@ async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,
   // Host hook first, before anything is laid over it.
   const free=ownCopies(mesh);if(drawn&&mesh.material!==was)drawn=toon(mesh.material)
   const host=mesh.material.onBeforeCompile,hand={side,mesh,skipped:null}
-  const on=[],keep=l=>{on.push(l);return l},off=()=>{while(on.length)on.pop().dispose();free()}
+  let baked=null;const on=[],keep=l=>{on.push(l);return l},off=()=>{while(on.length)on.pop().dispose();free()}
   try{
     if(drawn)keep(drawn.before())
     const own=keep(await as(()=>addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...(marks&&!landmarks?.toes?{part:'hand'}:{}),...ridges})))
@@ -166,7 +170,12 @@ async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,
     if(drawn)keep(drawn.after())
     keep(guard(mesh.material,host,hand))
     const which=landmarks?null:rigWhich(mesh,side)
-    return Object.assign(hand,{ridges:own,creases:lines,tone:shade,skin:fine,...spots(mesh,own,which??fingersOf(own)),dispose(){off();undo()}})
+    return Object.assign(hand,{ridges:own,creases:lines,tone:shade,skin:fine,...spots(mesh,own,which??fingersOf(own)),async bake(renderer,options){
+      if(drawn)throw Error('A drawn (toon) material cannot be baked: its shading is not a texture. Bake with a MeshStandardMaterial.')
+      if(baked)throw Error('The '+side+' hand is baked already. Call undo() on that first.')
+      const live=[mesh.geometry,mesh.material],b=await bakeHand(hand,renderer,options);mesh.geometry=b.geometry;mesh.material=b.material
+      return baked={side,mesh,maps:{color:b.color,normal:b.normal,orm:b.orm},pixelsPerMM:b.perMM,undo(){if(!baked)return;baked=null;[mesh.geometry,mesh.material]=live;b.geometry.dispose();b.material.dispose();for(const t of [b.color,b.normal,b.orm,...b.extra])t.dispose()}}
+    },dispose(){baked?.undo();off();undo()}})
   }catch(e){off();throw e}
 }
 // Which fingers these are, thumb 0 to little 4.

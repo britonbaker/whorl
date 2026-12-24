@@ -60,6 +60,28 @@ await addWhorl(handMesh, {landmarks: {
 }})
 ```
 
+## Pick what fits
+
+| You are making | Do this |
+|---|---|
+| Close-ups | `addWhorl(character, {ridges: {resolution: 2}})` |
+| A game, or a character on a page | Add `await whorl.bake(renderer)`. The hands cost about a quarter as much to draw |
+| A crowd | `await whorl.bake(renderer, {size: 512})`, then clone |
+| Something outside Three.js, or with `WebGPURenderer` | Bake, then save a GLB |
+| Drawn characters | `addWhorl(character, {style: 'stylized'})` |
+
+Baking turns the hands into ordinary meshes with ordinary textures. It makes
+the UVs itself.
+
+```js
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
+
+await whorl.bake(renderer, {size: 4096})
+const glb = await new GLTFExporter().parseAsync(character, {binary: true})
+```
+
+[More on baking](docs/bake.md)
+
 ## What it costs
 
 On an RTX 3080 Ti at 1080p, all four layers together add about 0.3 ms a frame
@@ -79,7 +101,7 @@ ends or splits, as on real skin.
 
 ## Good to know
 
-- Three.js 0.181.2 to 0.188 with `WebGLRenderer`, and a standard, physical or toon material. Toon characters get the stylized look unless you ask for `style: 'real'`. `WebGPURenderer` is not supported.
+- Three.js 0.181.2 to 0.188 with `WebGLRenderer`, and a standard, physical or toon material. Toon characters get the stylized look unless you ask for `style: 'real'`. `WebGPURenderer` can only draw hands that were [baked](docs/bake.md) first.
 - Fingers need bones: two or three per finger, a thumb and at least two fingers. Names from Mixamo, VRM, Rigify, Epic, Unity, 3ds Max Biped, Source, Daz, Character Creator, MakeHuman, SMPL-X and WebXR are read (most of these were tried by renaming the bones of one character). Without bones, use `landmarks`.
 - What an age looks like is set by eye, not measured.
 - It is shading. The outline of the hand does not change, and it does not draw dirt, calluses, hair or nails.
@@ -93,7 +115,7 @@ Tried on the Mixamo characters that come with the Three.js examples,
 [Humanoit](https://github.com/azakhary/humanoit), and Blender's CC0
 [human base meshes](https://www.blender.org/download/demo-files/) once rigged.
 
-More: [ridges](docs/ridges.md), [creases](docs/creases.md), [skin](docs/skin.md), [color](docs/tone.md), [adding a layer of your own](docs/layers.md).
+More: [ridges](docs/ridges.md), [creases](docs/creases.md), [skin](docs/skin.md), [color](docs/tone.md), [baking](docs/bake.md), [adding a layer of your own](docs/layers.md).
 
 ```
 npm install && npm test
