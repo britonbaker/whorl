@@ -83,7 +83,7 @@ const early=`#include <normal_fragment_maps>
 nailFind(vSkinRest/ridgeMM);
 #ifdef SKIN_BARE
   // A nail has no skin on it.
-  skinBare*=mix(1.,nailMade>.5?1.-step(1.5,vRidgeCoverage):smoothstep(.1,.9,nailRim(nailAt,nailBox)),nailGrowth);
+  skinBare*=mix(1.,nailMade>.5?1.-step(1.5,vRidgeCoverage):smoothstep(-.2,.12,nailRim(nailAt,nailBox)),nailGrowth);
 #endif`
 const late=`{
   vec3 wasColor=diffuseColor.rgb,wasNormal=normal;float wasRough=roughnessFactor;
@@ -95,7 +95,9 @@ const late=`{
   // Soft folds of skin roll up to the nail at its sides and root. The nail arches from side to side and stands off the skin
   // at its end. The step is given a few pixels to rise in: any steeper and its light breaks up into dots.
   float wide=max(.3,3.*spread),raised=1.-smoothstep(-wide,wide,d);
-  float fold=(.36+.1*root)*(1.-tip)*exp(-roll*roll/1.9)*(1.-raised),arch=raised*(.62*(1.-q.x*q.x)+.1*(1.-(q.y-.5)*(q.y-.5)*4.))*(1.-.55*tip);
+  // The folds are broad, and no two stretches of one stand equally high: an even one looks like a frame.
+  float uneven=.8+.7*nailNoise(vec2(q.x*size.x*.45+nailWho*5.+nailOwn.x*17.,q.y*size.y*.38));
+  float fold=(.24+.12*root)*uneven*(1.-tip)*exp(-roll*roll/(5.-2.*root))*(1.-raised),arch=raised*(.62*(1.-q.x*q.x)+.1*(1.-(q.y-.5)*(q.y-.5)*4.))*(1.-.55*tip);
   float unit=ridgeMM*vRidgeScale*nailScale,height=unit*(fold+arch)*(1.-nailMade);
   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition),bx=cross(dy,normal),by=cross(normal,dx);
   float det=dot(dx,bx),px=max(length(dx),length(dy))/unit,near=1.-smoothstep(.05,.16,px);vec2 rise=vec2(dFdx(height),dFdy(height));
@@ -106,15 +108,15 @@ const late=`{
     if(plate>0.){
       // Under a painted skin the bed goes by the paint.
       nailTint=nailBed.r<0.?diffuseColor.rgb*vec3(.72,.56,.56):nailBed;
-      vec2 slope;float rough;vec3 bed=nailLook(diffuseColor.rgb,q,mm,nailWho,d,.905-.045*q.x*q.x,px,rough,slope);slope*=.5;
+      vec2 slope;float rough;vec3 bed=nailLook(diffuseColor.rgb,q,mm,nailWho,d,.905-.045*q.x*q.x,px,rough,slope);
       if(solid){vec3 g=unit*plate*(dot(slope,mx)*bx+dot(slope,my)*by)/det;normal=normalize(normal-g*min(1.,.4/max(1.e-4,length(g))));}
       diffuseColor.rgb=mix(diffuseColor.rgb,bed,plate);roughnessFactor=mix(roughnessFactor,rough,plate);
     }
-    // A thin pale cuticle at the root, and soft shade where skin meets nail. Dark skin gathers pigment round the root.
+    // Soft shade where skin meets nail, here and there more than elsewhere. Dark skin gathers pigment round the root.
     float dark=1.-smoothstep(.03,.16,dot(diffuseColor.rgb,vec3(.21,.72,.07)));
-    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.1+.02,(1.-plate)*root*exp(-roll*roll/.25)*.6*(1.-dark));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.93,.91),(1.-dark)*(1.-plate)*(1.-tip)*uneven*exp(-roll*roll/3.));
     diffuseColor.rgb*=1.-.5*dark*(1.-plate)*root*exp(-roll*roll/6.);
-    diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.72,.69),(1.-tip)*exp(-pow((d+.12)/.34,2.)));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.68,.64),(1.-tip)*min(1.,uneven)*exp(-pow((d+.05)/.3,2.)));
     diffuseColor.rgb*=1.-.4*tip*(1.-plate)*exp(-roll*roll/.3);
     #ifdef SKIN_DETAIL
       // The bed is lit through the finger, as the skin round it is. Polish stops that.

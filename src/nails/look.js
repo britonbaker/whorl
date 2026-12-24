@@ -32,7 +32,7 @@ vec3 nailLook(vec3 skin,vec2 q,vec2 mm,float who,float rim,float off,float px,ou
   pink=pow(max(skin,vec3(.004)),vec3(.42))*pow(pink,vec3(.58))*mix(vec3(1.,1.02,1.08),vec3(.94,.81,.88),fair);
   // Blood shows through unevenly, in soft patches and in faint streaks along it, and most toward the end of the bed.
   float patch_=nailNoise(vec2(x*.42+s,y*.3))+.6*nailNoise(vec2(x*1.1,y*.55+s)),streak=nailNoise(vec2(x*4.5+s,y*.22))*nailHush(4.5,px);
-  vec3 bed=pink*(1.-.12*q.x*q.x)*(1.+patch_*vec3(.05,-.13,-.1)+streak*vec3(.03,-.07,-.05))*mix(vec3(1.),vec3(1.,.88,.88),smoothstep(.25,.8,q.y));
+  vec3 bed=pink*(1.-.12*q.x*q.x)*(1.+patch_*vec3(.05,-.13,-.1)+streak*vec3(.015,-.035,-.025))*mix(vec3(1.),vec3(1.,.88,.88),smoothstep(.25,.8,q.y));
   // The half moon is the end of the root, white because it is still soft. It is biggest on the thumb and less on each finger after
   // that. Some hands show more of it than others, many hardly any, and it never sits quite straight.
   float big=(who<.5?.23:who<1.5?.165:who<2.5?.17:who<3.5?.12:.05)*(.72+.5*nailOwn.x),at=q.x/.93,front=big*pow(max(0.,1.-at*at),.62)+.035*nailNoise(vec2(x*.35+s,2.))+.012*sin(s)*q.x;
@@ -46,7 +46,7 @@ vec3 nailLook(vec3 skin,vec2 q,vec2 mm,float who,float rim,float off,float px,ou
   bed=mix(bed,mix(pink*1.04,mix(vec3(.66,.6,.5),vec3(.78,.74,.64),fair),.62),air);
   // Lines run along it, none like the next, and it ripples a little. They break its shine up. Too fine to draw, they make it duller.
   float fine=nailHush(14.,px),mid=nailHush(6.,px);
-  slope=vec2(.13*nailNoise(vec2(x*14.+s,y*.1))*fine+.08*nailNoise(vec2(x*6.+s,y*.07+9.))*mid+.045*nailNoise(vec2(x*1.1+s,y*.2)),.04*nailNoise(vec2(x*.4+s,y*.8))+.02*nailNoise(vec2(x*1.8,y*4.+s))*nailHush(4.,px));
+  slope=vec2(.06*nailNoise(vec2(x*14.+s,y*.1))*fine+.04*nailNoise(vec2(x*6.+s,y*.07+9.))*mid+.035*nailNoise(vec2(x*1.1+s,y*.2)),.04*nailNoise(vec2(x*.4+s,y*.8))+.02*nailNoise(vec2(x*1.8,y*4.+s))*nailHush(4.,px));
   rough=.34+.05*(1.-fine)+.04*(1.-mid)+.03*patch_;
   // The cuticle: a thin dry film the fold leaves on it, yellowish, with a ragged edge.
   float edge=rim+.12*nailNoise(vec2(x*1.5+s,y*1.5))+.07*nailNoise(vec2(x*5.,y*5.+s)),film=smoothstep(-.52,-.36,edge)*root;
