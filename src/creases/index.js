@@ -13,14 +13,18 @@ export const HOST_SLOPE=.104
 // A palm carries its folds in its own shape once this much carved line
 // lies on it (mm, depth weighted). The three main folds of a palm come to
 // well over a hundred. A joint carries its creases once this much lies
-// across it, on one side, as a multiple of the digit's radius.
-const PALM_CARVED=50,JOINT_CARVED=.5
+// across it, on one side, as a multiple of the digit's radius. One clear
+// line from side to side comes to about two; the back needs less.
+const PALM_CARVED=50,FRONT_CARVED=1.6,BACK_CARVED=.5
 // How much of the depth of creases sculpted into a mesh is drawn. Half:
 // a sculpt cuts its creases deeper than a palm at rest shows them.
 export const CARVED_DEPTH=.5
 // How deep the creases are drawn, as a share of the depth the palm folds
 // and joint styles are written at. A crease at rest reads at about this.
 export const DEPTH=.19
+// The lines across the fingers stand out more than the lines of a palm at
+// rest: this many times deeper than depth says.
+export const FOLDS=2.9
 
 // Add creases to a hand mesh. One call covers both cases:
 //
@@ -34,7 +38,7 @@ export const DEPTH=.19
 // the folds. Everything Whorl has no slot for is drawn by this package's
 // own shader hook either way.
 export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,landmarks,include,
-  layer,depth=DEPTH,fine,seed=0,rare=false,size,joints=true,styles,knuckles=true,tone=0,shade=.4,carved='auto',carvedDepth=CARVED_DEPTH}={}){
+  layer,depth=DEPTH,folds=FOLDS,fine,seed=0,rare=false,size,joints=true,styles,knuckles=true,tone=0,shade=.4,carved='auto',carvedDepth=CARVED_DEPTH}={}){
   const {geometry:g,material:m}=mesh
   if(!g?.attributes.position||!m?.isMeshStandardMaterial||g.hasAttribute('creaseRest'))
     throw Error('Use a Three.js mesh with a Standard or Physical material that has no creases yet')
@@ -49,6 +53,7 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
   }
   host(whorl)
   if(!Number.isFinite(depth)||depth<0||depth>2)throw RangeError('depth must be between zero and two')
+  if(!Number.isFinite(folds)||folds<0||folds>10)throw RangeError('folds must be between zero and ten')
   if(!(tone>=0&&tone<=1)||!(shade>=0&&shade<=1))throw RangeError('tone and shade must be between zero and one')
   if(carved!=='auto'&&typeof carved!=='boolean')throw TypeError("carved is 'auto', true or false")
   if(typeof rare!=='boolean')throw TypeError('rare is true or false')
@@ -77,9 +82,9 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
     if(!(carved===true?found.depth.length>0:where.enough))found=where=null
   }
   const palmCarved=where?.palm??0
+  if(where)fitted.forEach((j,n)=>{j.carved={front:where.joints[n].front>=FRONT_CARVED*j.radius,back:where.joints[n].back>=BACK_CARVED*j.radius}})
   // The digits' own flexion creases among them always part the ridges.
   if(found)found.flexion=carvedFlexion(found,fitted,palmFrameOf(hand))
-  if(where)fitted.forEach((j,n)=>{j.carved={front:where.joints[n].front>=JOINT_CARVED*j.radius,back:where.joints[n].back>=JOINT_CARVED*j.radius}})
   // A palm made here follows its host. Fine lines hide among ridges; on
   // skin with none they are all there is to see, so they are drawn at well
   // under half strength. Made at the size of Whorl's palm tile, the map goes in texel
@@ -96,7 +101,7 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
   let made=layer===undefined,current=made?make(whorl):layer
   const carve=found&&carvedField(g,found,{unitsPerMM:hand.unitsPerMM,include,depth:carvedDepth,face:hand.palm.normal})
   const part=patch(mesh,hand,{layer:current,include,sharing:!!whorl,joints:fitted,styles:placed.styles,knuckles:knuckles?1:0,tone,shade,carve,carvedDepth})
-  part.uniforms.creaseShare.value.w=depth
+  part.uniforms.creaseShare.value.w=depth;part.uniforms.creaseJointDeep.value=folds
   // Contract 5: whorl-three thins its ridges out along the ramp it is
   // given, so the joint creases ask with soft shoulders. An older host
   // cuts them on a line, and is asked for a clear strip.

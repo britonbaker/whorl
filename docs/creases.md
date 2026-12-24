@@ -73,6 +73,7 @@ const whorl = await addRidges(mesh, {side, unitsPerMM, landmarks, palmLayer})
 | `whorl` | none | The handle from whorl-three's `addRidges`. Shares its hand fit and puts the palm relief in its slot. |
 | `side`, `unitsPerMM`, `landmarks`, `include` | `'right'`, `0.001` | Describe the hand when there is no `whorl`. `include(i)` returns false for vertices that are not this hand. |
 | `hand` | from `whorl`, or fitted | A ready hand description (`describeHand`), to skip the fit. |
+| `folds` | `2.9` | How many times deeper than `depth` the lines across the fingers and toes are drawn, 0 to 10. They stand out more than the lines of a palm. The wrist is left alone. |
 | `depth` | `0.19` (`DEPTH`) | Scales every crease, 0 to 2: palm folds, joint, wrist and knuckle creases, and how firmly they ask ridges to part. At the default a crease is a soft line in the surface. 1 is the full depth the styles and the palm generator are written at, which reads deep for a hand at rest. With whorl-three, a palm steeper than its slope limit has its fine lines eased first, then its folds. `palmCreases` on its own defaults to 1. |
 | `fine` | `1` with `whorl`, `0.4` alone | Strength of the small lines on the palm, 0 to 2: the fine lines, the furrows of each fold, frays and lesser creases. |
 | `seed` | `0` | Whose palm it is. See [A seed is a person](#a-seed-is-a-person). |

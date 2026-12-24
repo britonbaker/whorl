@@ -425,9 +425,9 @@ export const jointGLSL=(styles,count)=>`
       vec2 darc=radius*vec2(abs(q.y)*jx.x-q.x*sgn*jx.y,abs(q.y)*jy.x-q.x*sgn*jy.y)/rr;
       vec2 dv=vec2(jx.z,jy.z);
       vec2 grad=vec2(0.);
-      float fold=0.,part=0.,gain=${f(GAIN)},rows=0.;
+      float fold=0.,part=0.,gain=${f(GAIN)},rows=0.,rest=creaseJointDeep;
       vec2 wrap=vec2(${WRAP.map(f)}),side=vec2(${SIDE.map(f)});
-        ${pick(styles,s=>`gain=${f(s.gain??GAIN)};wrap=vec2(${(s.wrap??WRAP).map(f)});side=vec2(${(s.side??SIDE).map(f)});rows=${f(s.back??0)};`)}
+        ${pick(styles,s=>`gain=${f(s.gain??GAIN)};wrap=vec2(${(s.wrap??WRAP).map(f)});side=vec2(${(s.side??SIDE).map(f)});rows=${f(s.back??0)};${s.round===false?'rest=1.;':''}`)}
       // Folding side: flexion creases. They deepen and widen as the joint closes.
       // tail: how much of a crease still runs here, 1 across the folding
       // side, falling to 0 where it ends round the side of the digit. Its
@@ -438,7 +438,7 @@ export const jointGLSL=(styles,count)=>`
       float tail=smoothstep(-.25,.25,q.y/radius)*(1.-smoothstep(wrap.x,wrap.y,abs(phi)))*(1.-smoothstep(side.x,side.y,abs(q.x)/radius)),slim=sqrt(tail);
       float w=near*front*tail;
       if(w>.001){
-        float deep=w*size*(1.+gain*load),wide=(1.+.35*load)*slim;
+        float deep=w*size*(rest+gain*load),wide=(1.+.35*load)*slim;
         ${lines(styles)}
         folds+=min(1.,fold)*min(1.,2.*w);
         shut+=min(1.,fold)*min(1.,2.*w)*clamp(load,0.,1.);

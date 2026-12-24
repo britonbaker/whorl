@@ -402,7 +402,7 @@ test('a crease thins out to nothing where it ends round the digit, in depth, wid
   // tail: 1 across the folding side, 0 where the crease has ended. Depth
   // follows it; widths follow its square root.
   assert.ok(src.includes('float tail=smoothstep(-.25,.25,q.y/radius)*(1.-smoothstep(wrap.x,wrap.y,abs(phi)))*(1.-smoothstep(side.x,side.y,abs(q.x)/radius)),slim=sqrt(tail);'))
-  assert.ok(src.includes('float w=near*front*tail;')&&src.includes('float deep=w*size*(1.+gain*load),wide=(1.+.35*load)*slim;'))
+  assert.ok(src.includes('float w=near*front*tail;')&&src.includes('float deep=w*size*(rest+gain*load),wide=(1.+.35*load)*slim;'))
   assert.ok(src.includes('creaseLine(s,ds,d,A.z*size*wide,'))
   // The ask, as a ridge-thinning host gets it, for the deepest line of a
   // middle joint closed all the way: drawn two and a half times as deep,
@@ -423,4 +423,8 @@ test('a crease thins out to nothing where it ends round the digit, in depth, wid
   assert.ok(at(.3,0)<.35,'well before its end the ask is under a third')
   assert.equal(at(.01,0),0)
   assert.ok(core+reach>0)
+})
+test('the lines across the digits are drawn deeper than the rest, and the wrist is not',()=>{
+  const src=jointGLSL([STYLES.tip,STYLES.wrist],2)
+  assert.ok(src.includes('rest=creaseJointDeep;'));assert.equal(src.split('rest=1.;').length-1,1)
 })

@@ -377,7 +377,7 @@ export function carvedField(geometry,found,{unitsPerMM=.001,include,reach=3,dept
   }
   // A digit's flexion crease asks as a deep line however shallow it was
   // cut: the ridges always end at one.
-  const deep=Float32Array.from(D,(d,k)=>Math.max(d,found.flexion?.[k]?FLEXION:0)*(taper?.[k]??1))
+  const deep=Float32Array.from(D,(d,k)=>(found.flexion?.[k]===2?0:Math.max(d,found.flexion?.[k]?FLEXION:0))*(taper?.[k]??1))
   const ask=Float32Array.from(deep,d=>carvedAsk(d*depth)),parts=Uint8Array.from(deep,d=>carvedAsk(d)>0?1:0)
   const [fx,fy,fz]=face??[0,0,0]
   for(let i=0;i<count;i++){
@@ -451,10 +451,12 @@ export function carvedAtJoints(found,joints,toFrame){
 }
 
 // Which carved lines are the flexion creases of a digit: across the
-// folding side of a joint other than the wrist. One a line.
+// folding side of a joint other than the wrist. One a line; two where the
+// mesh carries too little of the joint's crease, so that one is drawn: the
+// ridges part along that one, and not along the trace beside it as well.
 export function carvedFlexion(found,joints,toFrame){
   const out=new Uint8Array(found.depth.length),fold=joints.filter(j=>j.style!=='wrist')
-  eachSegment(found,toFrame,(k,mid,d,len)=>{if(fold.some(j=>acrossJoint(j,mid,d,len)>0))out[k]=1})
+  eachSegment(found,toFrame,(k,mid,d,len)=>{const j=fold.find(j=>acrossJoint(j,mid,d,len)>0);if(j)out[k]=j.carved&&!j.carved.front?2:1})
   return out
 }
 

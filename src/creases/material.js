@@ -247,6 +247,8 @@ export function patch(mesh,hand,{layer,include,joints=[],styles=[],knuckles=1,to
     // z: a host draws the palm relief. w: joint creases.
     creaseShare:{value:new Vector4(sharing?0:1,1,sharing?1:0,1)},
     creaseKnuckle:{value:knuckles},
+    // How many times deeper than the rest the lines across the digits are.
+    creaseJointDeep:{value:1},
     // 1 when the host thins its ridges along a ramp (whorl-three contract 5).
     creaseTaper:{value:0},
     creaseTone:{value:tone},
@@ -288,7 +290,7 @@ export function patch(mesh,hand,{layer,include,joints=[],styles=[],knuckles=1,to
     const first=early(styles,count,!!carved)
     if(body.includes(lights)&&body.includes(begin))body=body.replace(maps,maps+'\n'+first).replace(lights,colour+'\n'+lights).replace(begin,relief+'\n'+begin)
     else body=body.replace(maps,maps+'\n'+first+colour+relief)
-    shader.fragmentShader=vary+`uniform sampler2D creasePalm,creaseFolds; uniform float creaseMM,creaseKnuckle,creaseTone,creaseShade,creaseGrowth,creaseTaper,creaseCarved,creaseCarvedDepth; uniform vec4 creaseShare,creaseFlex; uniform vec4 creaseJointInfo[${count}];
+    shader.fragmentShader=vary+`uniform sampler2D creasePalm,creaseFolds; uniform float creaseMM,creaseKnuckle,creaseJointDeep,creaseTone,creaseShade,creaseGrowth,creaseTaper,creaseCarved,creaseCarvedDepth; uniform vec4 creaseShare,creaseFlex; uniform vec4 creaseJointInfo[${count}];
       // creaseV: how folded the skin is at rest. creaseShut: how far a pose has closed it.
       vec2 creaseSlope=vec2(0.); float creaseV=0.,creaseShut=0.;\n`+jointDeclGLSL+'\n'+(carved?carvedAskGLSL+'\n':'')+body
   }
