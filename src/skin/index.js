@@ -56,7 +56,7 @@ vec3 skinDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
 }
 // Light under the skin. Set just before the lights are added up.
 uniform vec3 skinLook2; // x how much light goes through, y how much oil, z how red
-vec3 skinPlain=vec3(0.,0.,1.),skinWrap=vec3(0.),skinPast=vec3(0.),skinLit=vec3(0.);
+vec3 skinFacet=vec3(0.),skinPlain=vec3(0.,0.,1.),skinWrap=vec3(0.),skinPast=vec3(0.),skinLit=vec3(0.);
 float skinOn=0.,skinThick=30.,skinOil=0.,skinOilWide=.1,skinShade=-1.,skinPale=1.;
 // What the lights leave out: light that enters skin beside a shadow's edge, or
 // on the far side of a finger, and comes out here. Red gets furthest.
@@ -78,6 +78,8 @@ vec3 skinUnder(vec3 l,vec3 color){
 // A thin film of oil over the dull outer skin: a second, tighter shine.
 float skinFilm(vec3 n,vec3 v,vec3 l,float nl){
   if(skinOil<=0.||nl<=0.)return 0.;
+  // The film lies in facets between the lines, and turns with them more than the soft light does.
+  n=normalize(n+skinFacet);
   vec3 h=normalize(l+v);float nh=max(0.,dot(n,h)),vh=max(0.,dot(v,h)),nv=max(.05,dot(n,v)),a=skinOilWide*skinOilWide,d=nh*nh*(a-1.)+1.,f=1.-vh;
   return skinOil*nl*(.028+.972*f*f*f*f*f)*a/(3.14159*d*d)/(4.*mix(nl*nv,1.,.5*skinOilWide)+.05)*smoothstep(0.,.2,nl);
 }
@@ -87,12 +89,12 @@ float skinFilm(vec3 n,vec3 v,vec3 l,float nl){
 // somewhere of its own, so they never close into rings.
 // at: along the finger and across it, mm. Gives the slope over that place and the depth, in mm.
 vec3 skinFolds(vec2 at,float kind,float who,float n1,float n2,float foot){
-  float tip=step(1.5,kind),gap=mix(1.5,1.15,tip),y=at.y+1.2*n1,arch=1.-.3*min(1.,y*y/72.),x=at.x+1.3*n1+.9*n2;
+  float tip=step(1.5,kind),gap=mix(1.5,1.05,tip),y=at.y+1.2*n1,arch=1.-.3*min(1.,y*y/72.),x=at.x+1.3*n1+.9*n2;
   float f=x/arch,i=floor(f/gap);
   vec4 r=fract(sin(vec4(12.9898,78.233,39.425,93.989)*(i+17.*who+61.*tip+skinOwn.w)+who)*43758.5453);
   float off=f-(i+.5+.62*(r.x-.5))*gap;
   // Strength, then where along the line it is strongest and how far it reaches from there.
-  float on=(.12+.88*r.y*r.y)*(1.-smoothstep(mix(2.5,1.2,tip),mix(7.5,4.2,tip),abs(f)))*(1.-smoothstep(.45,1.,abs(y-3.4*(r.z-.5))/mix(3.6,8.5,r.w)));
+  float on=mix(.12+.88*r.y*r.y,.4+.6*r.y,tip)*(1.-smoothstep(mix(2.5,2.,tip),mix(7.5,5.6,tip),abs(f)))*(1.-smoothstep(.45,1.,abs(y-3.4*(r.z-.5))/mix(3.6,8.5,r.w)));
   on*=clamp(1.+1.6*n2,.25,1.6);
   float w=mix(.15,.27,r.y)+.5*foot,g=exp(-off*off/(w*w)),deep=mix(.085,.045,tip)*on*.3/w;
   return vec3(deep*2.*off/(w*w)*g*vec2(1.,.6*x*y/72./arch)/arch,deep*g);
@@ -187,12 +189,12 @@ const fragment=`{
     #endif
     vec3 r=vec3(0.),fold=vec3(0.);
     // Supple brown and dark skin: its lines are faint and come and go. Dry or old skin has them everywhere.
-    float supple=(1.-pale)*(1.-smoothstep(.1,.6,dry))*(1.-old);
+    float supple=(1.-pale)*(1.-smoothstep(.1,.6,dry))*(1.-old)*(1.-.6*digit);
     if(bare>.002){
       // Softer from further off, and in pale skin, which light passes through more.
       vec4 k=skinDeep*mix(vec4(1.1,1.1,1.25,1.2),vec4(1.),smoothstep(.03,.1,foot))*(1.-.15*smoothstep(.035,.13,foot))*(1.-.22*pale);
       // Fingers are nearly smooth but for fine lines across. The big knuckles are blocky, and deep all over.
-      k*=mix(vec4(1.),mix(vec4(.62,.5,.9,.8),vec4(.85,.7,1.1,.9),pale),digit)*mix(vec4(1.),vec4(1.25,1.25,1.,1.),knuck*digit)*(1.+vec4(1.2,1.5,.2,.2)*big);
+      k*=mix(vec4(1.),mix(vec4(.95,.62,1.,.8),vec4(.85,.7,1.1,.9),pale),digit)*mix(vec4(1.),vec4(1.25,1.25,1.,1.),knuck*digit)*(1.+vec4(1.2,1.5,.2,.2)*big);
       // Skin drawn tight over a bent joint loses most of its lines.
       float tight=smoothstep(.08,.6,vSkinBend)*knuck*vSkinJoint.w;k*=1.-.72*tight;
       // Nowhere is it equally strong for long.
@@ -252,9 +254,10 @@ const fragment=`{
     float fair=smoothstep(.42,.62,light),oval=0.,rim=0.,ragged=.7*mottle+.2*speck+.5*wander;
     if(vSkinJoint.w>.01){
       float who=floor(vSkinJoint.z/4.+.01),kind=floor(vSkinJoint.z-4.*who+.5),mine=fract(sin(who*12.9898+kind*4.1+skinOwn.w)*43758.5453);
-      vec2 at=(jp-vec2(kind<.5?-1.:0.,0.))/(kind<.5?vec2(13.,8.):kind<1.5?vec2(9.,8.):vec2(6.,7.));
+      // Behind a nail brown skin is dark all the way from the last joint.
+      vec2 at=(jp-vec2(kind<.5?-1.:kind>1.5?3.*(1.-pale):0.,0.))/(kind<.5?vec2(13.,8.):kind<1.5?vec2(9.,8.):mix(vec2(9.,9.),vec2(6.,7.),pale));
       // Blood is ragged. Pigment is broad and soft, and much the same on every joint.
-      float far=length(at)*mix(kind<.5?.5:.72,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.42:.55)+.2*mine,.4+.9*mine,pale)*(kind>1.5?.6:1.)*(1.-.4*fair)*vSkinJoint.w;
+      float far=length(at)*mix(kind<.5?.5:.72,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.42:.55)+.2*mine,.4+.9*mine,pale)*(kind>1.5?mix(1.05,.6,pale):kind>.5?mix(1.2,1.,pale):1.)*(1.-.4*fair)*vSkinJoint.w;
       if(kind<.5)rim=smoothstep(.9,1.6,far)*(1.-smoothstep(1.8,3.,far))*vSkinJoint.w;
     }
     float blood=skinMarks.z*skinOwn.x*(.3*oval*(1.+.4*mottle)+.34*digit*(.75+uneven)+.45*ends+.75*cloud*skinOwn.z+.22*mottle*skinOwn.z);
@@ -303,11 +306,11 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
     // Relief too small to draw still scatters the light, so it makes the shine broader and dimmer.
     float rough2=shiny*shiny;roughnessFactor=min(1.,sqrt(sqrt(rough2*rough2+cover*(.015+.045*smoothstep(.05,.4,foot))*min(2.,skinDeep.x/.025))));
     // Oil gathers on the fingers and in the lines, and hardly at all on the dry skin over a joint.
-    skinOil=skinOn*skinLook2.y*max(0.,.25+.55*uneven+.5*speck+.7*(skinHere.a-.5)*bare)*(1.-.65*knuck)*mix(.7,1.,digit)*mix(.7,1.,pale)*(1.-.6*dry)*(1.-.35*skinHere.r*bare);
+    skinOil=skinOn*skinLook2.y*max(0.,.25+.55*uneven+.5*speck+.7*(skinHere.a-.5)*bare)*(1.-.65*knuck)*mix(.7,mix(1.8,1.2,pale),digit)*(1.-.6*dry)*(1.-mix(.8,.45,pale)*max(skinHere.r,.7*skinHere.g)*bare);
     float film=.4+.1*dry-.08*oily;film*=film;skinOilWide=min(1.,film*film+cover*(.004+.16*smoothstep(.015,.25,foot))*min(2.,skinDeep.x/.025));
     // With no relief to break it up, the shine is spread instead, or it would look like plastic.
     #if SKIN_DETAIL < 1
-      skinOilWide+=.09*cover;skinOil*=.8;
+      skinOilWide+=.09*cover;skinOil*=.45;
     #endif
     vec3 bx=cross(dy,normal),by=cross(normal,dx);float det=dot(dx,bx);
     if(abs(det)>1.e-16){
@@ -318,6 +321,7 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
       // Steep sides are eased, so no line has a hard rim to catch the light.
       normal=normalize(normal-bent/(1.+1.6*length(bent)));
       normal=normalize(normal+eye*max(0.,.08-dot(normal,eye)));
+      skinFacet=mix(.4+.9*digit,.4,pale)*(normal-was);
       #ifdef WHORL_RIDGE_DELTA
         whorlRidgeDelta+=normal-was;
       #else
@@ -325,6 +329,8 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
       #endif
     }
   }
+  // Where the facets turn within a pixel their shine is spread by as much, so nothing sparkles as the hand moves.
+  {vec3 f=normalize(normal+skinFacet),u=dFdx(f),v=dFdy(f);skinOilWide=min(1.,sqrt(skinOilWide*skinOilWide+.003+min(.25,(dot(u,u)+dot(v,v)))));}
 }
 #include <lights_physical_fragment>`
 
@@ -484,7 +490,7 @@ async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,fr
   }
   const set=d=>{checkDepth(d);depth=d;dress()}
   set(depth)
-  const prev=m.onBeforeCompile,key=m.customProgramCacheKey,cache=()=>key.call(m)+'/whorl-skin-10/'+detail+'/'+J
+  const prev=m.onBeforeCompile,key=m.customProgramCacheKey,cache=()=>key.call(m)+'/whorl-skin-11/'+detail+'/'+J
   function hook(s,r){
     prev.call(this,s,r)
     const full=roomFor(s,r);if(full){if(!skin.skipped)console.warn('whorl-skin left '+(mesh.name||'a hand')+' as it was: '+full);skin.skipped=full;return}
