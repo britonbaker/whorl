@@ -20,7 +20,8 @@
     "dist/whorl.js",
     "dist/trace.js",
     "docs/*.md",
-    "AGENTS.md"
+    "AGENTS.md",
+    "THIRD-PARTY-LICENSES.txt"
   ],
   "sideEffects": false,
   "scripts": {
