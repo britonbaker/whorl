@@ -51,7 +51,8 @@ function reachTips(g,start,hand){
       q.fromBufferAttribute(p,i).sub(end).divideScalar(mm)
       const a=q.dot(axis);if(a<2||a>34)continue
       q.addScaledVector(axis,-a);if(q.length()>13)continue
-      near.push([i,q.clone()]);if(start[i]>.5)pad.add(q)
+      // Skin under a nail is palm skin too, but it lies on the back: the pad is read short of any nail.
+      near.push([i,q.clone()]);if(start[i]>.5&&a<11)pad.add(q)
     }
     if(!pad.lengthSq())continue
     pad.normalize()

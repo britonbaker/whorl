@@ -9,6 +9,13 @@ float nailEdgeOf(vec2 q,vec2 size,float corner){
   return length(max(e,0.))+min(max(e.x,e.y),0.)-r;
 }
 float nailEdge(vec2 q,vec2 size){return nailEdgeOf(q,size,.6);}
+// The same for a plate of its own, as smooth-nails.js cuts it (form and edge there): both ends are arcs, the sides draw in toward
+// the root and run into the free end in one round, and the wider the nail the straighter its root.
+float nailRim(vec2 q,vec2 size){
+  float t=clamp((size.x-4.4)/2.8,0.,1.),m=smoothstep(.42,.58,q.y),r=mix(mix(.36,.27,t),mix(.54,.46,t),m)*size.x;
+  vec2 e=abs(vec2(q.x*size.x,(q.y-.5)*size.y))-vec2(size.x*(1.-mix(.11,.07,t)*(1.-clamp(q.y,0.,1.))),.5*size.y-size.x*mix(mix(.3,.13,t),mix(.36,.27,t),m)*min(1.3,q.x*q.x))+r;
+  return length(max(e,0.))+min(max(e.x,e.y),0.)-r;
+}
 float nailDot(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 // Smooth noise around 0, half a unit either way.
 float nailNoise(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);return mix(mix(nailDot(i),nailDot(i+vec2(1.,0.)),f.x),mix(nailDot(i+vec2(0.,1.)),nailDot(i+1.),f.x),f.y)-.5;}

@@ -83,12 +83,12 @@ const early=`#include <normal_fragment_maps>
 nailFind(vSkinRest/ridgeMM);
 #ifdef SKIN_BARE
   // A nail has no skin on it.
-  skinBare*=mix(1.,nailMade>.5?1.-step(1.5,vRidgeCoverage):smoothstep(.1,.9,nailEdge(nailAt,nailBox)),nailGrowth);
+  skinBare*=mix(1.,nailMade>.5?1.-step(1.5,vRidgeCoverage):smoothstep(.1,.9,nailRim(nailAt,nailBox)),nailGrowth);
 #endif`
 const late=`{
   vec3 wasColor=diffuseColor.rgb,wasNormal=normal;float wasRough=roughnessFactor;
   vec2 q=nailAt,size=nailBox;
-  float d=nailEdge(q,size),spread=fwidth(d),aa=clamp(spread,.13,.6),plate=1.-smoothstep(-aa,aa,d);
+  float d=nailRim(q,size),spread=fwidth(d),aa=clamp(spread,.13,.6),plate=1.-smoothstep(-aa,aa,d);
   // A nail that is a piece of its own is nail all over, and the skin about it none.
   if(nailMade>.5){plate=step(1.5,vRidgeCoverage);d=mix(max(d,.6),min(d,0.),plate);}
   float tip=smoothstep(.84,1.,q.y),root=1.-smoothstep(.1,.45,q.y),roll=max(d,0.);

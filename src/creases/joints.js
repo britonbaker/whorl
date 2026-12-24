@@ -72,7 +72,10 @@ export const JOINTS=32
 // and goes a little along its length, a main line least, a faint one most,
 // and its cleft is shallow and made of strokes of uneven depth.
 export const STYLES={
-  tip:{lines:[[0,.5,1.2,.016,.35],[2.2,.14,.65,.01,.5]],girth:.9,shift:.07,back:1},
+  // The fold before a fingertip lies well short of its joint: some 7 mm on people's hands, and 2 on the thumb. The wrinkles
+  // on the back lie over the joint itself.
+  tip:{lines:[[-5,.5,1.2,.016,.35],[-2.8,.14,.65,.01,.5]],girth:.9,shift:.07,back:1},
+  thumbtip:{lines:[[-1.7,.5,1.2,.016,.35],[.5,.14,.65,.01,.5]],girth:.9,back:1},
   middle:{lines:[[-1.35,.56,1.25,.007,.3],[1.35,.47,1.15,.001,.4],[-3.9,.11,.6,.012,.5]],back:3},
   base:{lines:[[0,.58,1.45,-.012,.3],[-2.7,.2,.85,-.016,.5]],girth:1.12},
   thumb:{lines:[[-1.4,.46,1.2,.006,.35],[1.5,.36,1.05,.002,.4]],girth:1.15,back:2},
@@ -176,7 +179,7 @@ export function handJoints(geometry,hand,include){
   const {unitsPerMM,landmarks,palm}=hand
   const last=landmarks.fingers.length-1-Number(!!landmarks.secondThumb)
   const digits=landmarks.fingers.map((chain,i)=>i===0||i>last
-    ?{joints:chain.slice(0,3),tip:chain[3],styles:['thumb',{style:'tip',girth:1,shift:0}]}
+    ?{joints:chain.slice(0,3),tip:chain[3],styles:['thumb',{style:'thumbtip',girth:1}]}
     :{joints:chain.slice(0,3),tip:chain[3],root:'web'})
   const forward=new Vector3(...palm.forward)
   return [...digitCreases(digits,{face:landmarks.normal,unitsPerMM,geometry,include}),

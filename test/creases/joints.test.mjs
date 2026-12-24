@@ -17,9 +17,16 @@ test('every finger joint, the thumb and the wrist get a crease',()=>{
   assert.ok(joints.length<=JOINTS)
   assert.equal(count('base'),4)
   assert.equal(count('middle'),4)
-  assert.equal(count('tip'),5)
+  assert.equal(count('tip'),4)
+  assert.equal(count('thumbtip'),1)
   assert.equal(count('thumb'),1)
   assert.equal(count('wrist'),1)
+})
+
+test('the last fold lies short of its joint, some 7 mm on a finger and 2 on the thumb',()=>{
+  const chains=hand().landmarks.fingers,short=(j,f)=>dist(world(j),chains[f][2])-STYLES[j.style].lines[0][0]*j.size
+  joints.filter(j=>j.style==='tip').forEach((j,i)=>{const mm=short(j,i+1);assert.ok(mm>5&&mm<9,`finger ${i+1}: ${mm}`)})
+  const mm=short(joints.find(j=>j.style==='thumbtip'),0);assert.ok(mm>1&&mm<3.5,`thumb: ${mm}`)
 })
 
 test('creases sit on the joints they belong to',()=>{
