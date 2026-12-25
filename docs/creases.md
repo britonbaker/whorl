@@ -55,14 +55,14 @@ creases.attach(whorl)
 To give the ridges the palm relief and nothing else, the layer is plain data:
 
 ```js
-import {palmCreases, HOST_SLOPE} from 'whorl-three'
+import {palmCreases} from 'whorl-three'
 
 // 560 for ridges at resolution 1, 1120 at resolution 2
-const palmLayer = palmCreases({side, size: 560, slope: HOST_SLOPE})
+const palmLayer = palmCreases({side, size: 560, slope: 0.104})
 const whorl = await addRidges(mesh, {side, unitsPerMM, landmarks, palmLayer})
 ```
 
-`slope` is the steepest step the map may hold, in millimeters per texel; `HOST_SLOPE` (0.104) fits whorl-three's palm tile. Given a budget, the hairlines in the folds are made shallower until the map fits, and the folds themselves only if that is not enough.
+`slope` is the steepest step the map may hold, in millimeters per texel; 0.104 fits the palm tile of the ridges. Given a budget, the hairlines in the folds are made shallower until the map fits, and the folds themselves only if that is not enough.
 
 ## Options
 
@@ -72,7 +72,7 @@ const whorl = await addRidges(mesh, {side, unitsPerMM, landmarks, palmLayer})
 | --- | --- | --- |
 | `whorl` | none | The handle from whorl-three's `addRidges`. Shares its hand fit and puts the palm relief in its slot. |
 | `side`, `unitsPerMM`, `landmarks`, `include` | `'right'`, `0.001` | Describe the hand when there is no `whorl`. `include(i)` returns false for vertices that are not this hand. |
-| `hand` | from `whorl`, or fitted | A ready hand description (`describeHand`), to skip the fit. |
+| `hand` | from `whorl`, or fitted | A ready hand description, such as `whorl.hand` from the ridges' handle, to skip the fit. |
 | `folds` | `2.9` | How many times deeper than `depth` the lines across the fingers and toes are drawn, 0 to 10. They stand out more than the lines of a palm. The wrist is left alone. |
 | `depth` | `0.19` (`DEPTH`) | Scales every crease, 0 to 2: palm folds, joint, wrist and knuckle creases, and how firmly they ask ridges to part. At the default a crease is a soft line in the surface. 1 is the full depth the styles and the palm generator are written at, which reads deep for a hand at rest. With whorl-three, a palm steeper than its slope limit has its fine lines eased first, then its folds. `palmCreases` on its own defaults to 1. |
 | `fine` | `1` with `whorl`, `0.4` alone | Strength of the small lines on the palm, 0 to 2: the fine lines, the furrows of each fold, frays and lesser creases. |
@@ -100,7 +100,7 @@ const whorl = await addRidges(mesh, {side, unitsPerMM, landmarks, palmLayer})
 - `attach(whorl)`: hand the palm to ridges bound afterwards; `attach(null)` takes it back.
 - `dispose()`: removes everything this package added.
 
-Other exports: `palmCreases`, `palmTraits`, `HOST_SLOPE`, `DEPTH`, `CARVED_DEPTH`, `describeHand`, `palmFrame`, `palmCoords`, `palmPoint`, `fromTips`, `detectHand`, `rigLandmarks`, `packLayer`, `digitCreases`, `handJoints`, `footJoints`, `findCarved`, `STYLES`, `JOINTS`.
+Other exports: `palmCreases`, `digitCreases`, `STYLES`, `palmCoords`, `palmPoint`, `fromTips`, `detectHand`, `rigLandmarks`.
 
 ## Pose
 
@@ -125,7 +125,7 @@ No crease changes the color of the skin at rest: a fold reads through its shape 
 
 ### A seed is a person
 
-A seed picks a person first, `palmTraits(seed)`, and the palm is drawn from that, within anatomy:
+A seed picks a person first, and the palm is drawn from that person's traits, within anatomy:
 
 - **Heart line (distal transverse fold):** where it ends (curving up into the index–middle web, between the index and middle fingers, under the middle finger, or running on under the index), how much it curves, how high it sits and how deep it is.
 - **Head line (proximal transverse fold):** its slope, from nearly level to steep toward the heel; its length, from ending mid-palm to nearly reaching the far edge; and whether it leaves the life line joined to it (about three in four) or starts a few millimeters above it.
@@ -220,7 +220,7 @@ const creases = addCreases(mesh, {
 - The frame under `hand.palm` is only a coordinate system here: any origin and three unit axes.
 - Pose deepening and the ridge parting work for these joints as for a hand's.
 
-With whorl-three bound to a foot (`whorl.hand.part === 'foot'`), `addCreases(mesh, {whorl})` makes no palm fold map and no wrist, and places two creases on each toe (`footJoints`): one under the bulb, where the pad meets the rest of the toe (style `toe`), and one where the toe meets the ball of the foot (style `ball`). A `layer` you pass is still used.
+With whorl-three bound to a foot (`whorl.hand.part === 'foot'`), `addCreases(mesh, {whorl})` makes no palm fold map and no wrist, and places two creases on each toe: one under the bulb, where the pad meets the rest of the toe (style `toe`), and one where the toe meets the ball of the foot (style `ball`). A `layer` you pass is still used.
 
 ## Cost
 
