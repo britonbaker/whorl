@@ -42,8 +42,9 @@ export function edgeDistance(g,inside,unitsPerMM,reach=60){
 
 // A print stops short of the very end of a finger, but the pale skin goes on
 // up to the nail. Take in the pad side of every digit past its last joint.
+// Gives back which points lie on the back of a fingertip.
 function reachTips(g,start,hand){
-  const p=g.attributes.position,mm=hand.unitsPerMM,q=new Vector3(),near=[]
+  const p=g.attributes.position,mm=hand.unitsPerMM,q=new Vector3(),near=[],back=new Uint8Array(p.count)
   for(const [,b,c] of hand.landmarks.fingers){
     const end=new Vector3(...c),axis=end.clone().sub(new Vector3(...b)).normalize(),pad=new Vector3()
     near.length=0
@@ -56,8 +57,9 @@ function reachTips(g,start,hand){
     }
     if(!pad.lengthSq())continue
     pad.normalize()
-    for(const [i,v] of near)if(v.dot(pad)>0)start[i]=1
+    for(const [i,v] of near){const to=v.dot(pad);if(to>0)start[i]=1;else if(to<-.3*v.length())back[i]=1}
   }
+  return back
 }
 
 // How much a point belongs to the front of the thumb, from the mound at its
@@ -65,7 +67,7 @@ function reachTips(g,start,hand){
 // fingers. No print says so, as bare skin lies between the thumb's and the palm's.
 function thumbFront(hand){
   const mm=hand.unitsPerMM,[a,b,c]=hand.landmarks.fingers[0].map(v=>new Vector3(...v).divideScalar(mm))
-  const look=new Vector3(...hand.palm.normal).multiplyScalar(.82).addScaledVector(new Vector3(...hand.palm.across),.57)
+  const face=new Vector3(...hand.palm.normal),look=face.clone().multiplyScalar(.82).addScaledVector(new Vector3(...hand.palm.across),.57)
   const bones=[[a,b],[b,c]].map(([from,to])=>{const axis=to.clone().sub(from),length=axis.length();return {from,axis:axis.normalize(),length}})
   const v=new Vector3(),near=new Vector3(),axis=new Vector3(),side=new Vector3()
   return q=>{
@@ -80,7 +82,9 @@ function thumbFront(hand){
     axis.copy(bones[0].axis).lerp(bones[1].axis,reach).normalize();side.copy(look).projectOnPlane(axis).normalize()
     // Beside the nail the brown comes further round.
     const nail=.3*smooth(1.9,2.5,t)
-    return on*smooth(nail-.75,nail+.3,near.dot(side)/far)*(1-smooth(26-9*reach,34-10*reach,far))
+    // The web between the thumb and the first finger is brown behind.
+    const behind=-.5-.4*reach
+    return on*smooth(behind,behind+.4,near.dot(face)/far)*smooth(nail-.75,nail+.3,near.dot(side)/far)*(1-smooth(26-9*reach,34-10*reach,far))
   }
 }
 
@@ -96,12 +100,13 @@ function cloud(x,y,z,seed){
 export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
   const p=g.attributes.position,n=p.count,out=new Float32Array(n*2),mm=hand?.unitsPerMM??.001
   const palmar=hand&&(hand.part??'hand')==='hand'
-  if(palmar)reachTips(g,start,hand)
+  const back=palmar?reachTips(g,start,hand):null
   // Bare strips lie between one print and the next, along a finger and at
   // its root. Close them: grow the ridged side by 8 mm and take 8 mm off.
+  // A little finger is thin enough to be closed all round: not its back.
   const grown=edgeDistance(g,Uint8Array.from(start,v=>v>.5),mm,30)
   const closed=edgeDistance(g,Uint8Array.from(grown,v=>v>-8),mm)
-  const d=edgeDistance(g,Uint8Array.from(closed,v=>v>8),mm),q=new Vector3(),r=new Vector3()
+  const d=edgeDistance(g,Uint8Array.from(closed,(v,i)=>v>8&&!back?.[i]),mm),q=new Vector3(),r=new Vector3()
   const frame=palmar&&{w:new Vector3(...hand.palm.wrist),x:new Vector3(...hand.palm.across),y:new Vector3(...hand.palm.forward)}
   const front=palmar?thumbFront(hand):()=>0
   const digits=palmar?hand.landmarks.fingers.map(f=>{const c=f.map(v=>new Vector3(...v));return {c,axis:c[2].clone().sub(c[1]).normalize()}}):[]
