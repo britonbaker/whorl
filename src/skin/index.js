@@ -307,6 +307,9 @@ vec2 q=mat2(.8,.6,-.6,.8)*vSkinChart.xy;
     float rough2=shiny*shiny;roughnessFactor=min(1.,sqrt(sqrt(rough2*rough2+cover*(.015+.045*smoothstep(.05,.4,foot))*min(2.,skinDeep.x/.025))));
     // Oil gathers on the fingers and in the lines, and hardly at all on the dry skin over a joint.
     skinOil=skinOn*skinLook2.y*max(0.,.25+.55*uneven+.5*speck+.7*(skinHere.a-.5)*bare)*(1.-.65*knuck)*mix(.7,mix(1.8,1.2,pale),digit)*(1.-.6*dry)*(1.-mix(.8,.45,pale)*max(skinHere.r,.7*skinHere.g)*bare);
+    #ifdef WHORL_RIDGE_DELTA
+      skinOil*=1.-.9*whorlDull;
+    #endif
     float film=.4+.1*dry-.08*oily;film*=film;skinOilWide=min(1.,film*film+cover*(.004+.16*smoothstep(.015,.25,foot))*min(2.,skinDeep.x/.025));
     // With no relief to break it up, the shine is spread instead, or it would look like plastic.
     #if SKIN_DETAIL < 1

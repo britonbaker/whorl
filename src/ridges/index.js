@@ -45,7 +45,7 @@ function microMap(){
 // All derivatives precede divergent branches. UVs stay on the bind mesh.
 // Only the closest pixels sample a second periodic microstructure field.
 const fragment=`
-whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
+whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
 {
   bool palm=vRidge.w<0.;
   vec2 size=vec2(textureSize(ridgeAtlas,0));
@@ -130,13 +130,15 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     // Two half covers make a whole one: neither chart's ridges wear thin there.
     float cover=min(1.,max(0.,onD)+max(0.,onP));
     float crest=.5;
+    // Seen from near a ridge is no round tube. It is broad and flat on top, and the furrow beside it narrow and steep.
+    float close=1.-smoothstep(.14,.75,footprint);
     vec2 climb=vec2(0.);
     vec2 slope=vec2(0.);
     if(onD>0.){
       float row=fract(uvD.y*size.y/(tile*8./7.));
       float worn=whorlWorn(folded,cover,uneven);
       slope=(texel.ba*255.-128.)/127.;
-      slope*=abs(slope)*.11;
+      slope*=abs(slope)*.11*whorlFlat(texel.r,close);
       float stand=ours*whorlStand(worn,texel.r)*patchy*mix(.6,1.,smoothstep(.36,.6,row))*fadeD*ridgeTall;
       slope*=stand;
       crest+=(texel.r-.5)*min(1.,stand);
@@ -189,7 +191,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       sharp*=1.-low*(1.-clamp(ridgeTaper.z+.3*smoothstep(-.45,.55,mottling+.3*vessels),0.,1.));
       sharp*=ridgeTall*patchy*mix(1.,.6,smoothstep(ridgeDigits.x,ridgeDigits.y,high));
       crest+=(r.x-.5)*min(1.,sharp);
-      vec2 lean=ridgePalmHeight*sharp*r.yz*k;
+      vec2 lean=ridgePalmHeight*sharp*r.yz*k*whorlFlat(r.x,close);
       // Another layer's relief, which is not ours to wear down.
       vec2 drawn=(relief.ba*255.-128.)/127.;
       lean+=drawn*abs(drawn)*.11*layer*-min(0.,vRidge.w)*fadeP;
@@ -202,6 +204,11 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
       vec3 micro=textureGrad(ridgeCells,uv*size*freq/512.,sx*freq/512.,sy*freq/512.).rgb;
       grain=fine*(micro.b-.53);
       vec2 speck=fade*fine*(micro.rg*255.-128.)/127.*freq*.0034*(.48+.52*crest);
+      // The skin on top of a ridge is grainy, so its shine breaks into specks and the rest of it is dull.
+      vec2 at=uv*size*freq*2.7/512.+.37;
+      vec4 grit=textureGrad(ridgeCells,at,sx*freq*2.7/512.,sy*freq*2.7/512.);
+      speck+=close*fade*(grit.rg*255.-128.)/127.*freq*.024*(.4+.6*smoothstep(.3,.7,crest));
+      whorlDull=close*fade*(1.-smoothstep(.56,.8,grit.b+.5*grain)*smoothstep(.45,.8,crest));
       climb=climb*(1.+.52*grain)+vec2(dot(speck,sx),dot(speck,sy));
     }
     whorlFold=valley*fade;whorlCrest=crest;
@@ -215,7 +222,9 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;
     // far off for ridges keeps its color.
     float onto=clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.);
     diffuseColor.rgb*=(1.+fade*.11*grain)*exp(-ridgeThick*onto*onto*vec3(.14,.25,.35)*(crest-.5));
-    roughnessFactor=clamp(roughnessFactor+.083*(.5-crest)+fade*.16*grain,.05,1.);
+    // Little light gets down into a furrow, and what comes back is red.
+    diffuseColor.rgb*=exp(close*fade*(vec3(.03,.05,.06)-vec3(.2,.44,.52)*(1.-smoothstep(.04,.5,crest))));
+    roughnessFactor=clamp(roughnessFactor+.083*(.5-crest)+fade*.16*grain+.16*whorlDull,.05,1.);
     // Ridged skin has no other fine relief. Pores or noise in the mesh's
     // own normal map would cut every ridge highlight into dashes, so ease
     // that detail out wherever the ridges themselves are drawn.
@@ -269,6 +278,8 @@ const float ridgePalmHeight=.043;
 uniform vec2 ridgeDigits;
 // How worn the ridges are, 0 to 1, from the fold they cross and how much of
 // their chart covers this skin; and how much of a ridge still stands there.
+// How steep a ridge is at this height, against a plain wave: seen from near its top is flat and its foot steep.
+float whorlFlat(float height,float close){return mix(1.,mix(1.75,.38,smoothstep(.22,.62,height)),close);}
 float whorlWorn(float folded,float cover,float uneven){
   float bare=1.-clamp(cover,0.,1.);
   bare=clamp(bare+smoothstep(0.,.3,bare)*.8*uneven,0.,1.);
@@ -352,7 +363,8 @@ float whorlValley=0.;
 // how folded the skin is here, 0 to 1, whichever layer folded it, and how
 // high on a ridge, 0 in a furrow to 1 on a crest (.5 where there are none).
 #define WHORL_FOLD 1
-float whorlFold=0.,whorlCrest=.5;
+// whorlDull: how far the shine is broken up on a ridge seen from near.
+float whorlFold=0.,whorlCrest=.5,whorlDull=0.;
 // How much of the palm slot's relief
 // is drawn at this fragment, 0 to 1: coverage times the fade
 // with distance. Takes derivatives, so call it outside any branch.
