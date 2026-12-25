@@ -28,7 +28,9 @@ nails.shine = 2               // buffed
   the outline stays smooth on a low-poly hand, and nothing is added to the
   mesh. They do not stick out past the fingertip.
 - **Nails that are separate pieces**, lying on the finger in the same mesh.
-  These are found and shaded where they are.
+  These are found and shaded where they are. The creases look for them by
+  a rule of their own and draw no crease on them:
+  [how](creases.md#nails-that-are-separate-pieces).
 - **Nails or claws grown into the finger.** Left alone. If that is all of
   them, `whorl.notes` says so.
 - **A color texture.** It usually has nails already, so none are drawn.

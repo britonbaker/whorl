@@ -19,7 +19,7 @@ import {addCreases} from 'whorl-three'
 // Points are [x, y, z] in mesh space, at rest.
 const creases = addCreases(mesh, {
   side: 'right',
-  unitsPerMM: 0.001,   // mesh units per millimetre: 0.001 for metres, 1 for millimetres
+  unitsPerMM: 0.001,   // mesh units per millimeter: 0.001 for meters, 1 for millimeters
   landmarks: {wrist, tips: [thumb, index, middle, ring, little]}
 })
 ```
@@ -62,7 +62,7 @@ const palmLayer = palmCreases({side, size: 560, slope: HOST_SLOPE})
 const whorl = await addRidges(mesh, {side, unitsPerMM, landmarks, palmLayer})
 ```
 
-`slope` is the steepest step the map may hold, in millimetres per texel; `HOST_SLOPE` (0.104) fits whorl-three's palm tile. Given a budget, the hairlines in the folds are made shallower until the map fits, and the folds themselves only if that is not enough.
+`slope` is the steepest step the map may hold, in millimeters per texel; `HOST_SLOPE` (0.104) fits whorl-three's palm tile. Given a budget, the hairlines in the folds are made shallower until the map fits, and the folds themselves only if that is not enough.
 
 ## Options
 
@@ -79,7 +79,7 @@ const whorl = await addRidges(mesh, {side, unitsPerMM, landmarks, palmLayer})
 | `seed` | `0` | Whose palm it is. See [A seed is a person](#a-seed-is-a-person). |
 | `rare` | `false` | Let a seed draw one of the rarer palms: a single transverse fold (about 1.5% of seeds) or a Sydney line (about 6%). |
 | `size` | the ridges' palm tile, or `1024` | Palm map resolution, 64 to 4096. |
-| `tone` | `0` | Darkening and reddening of the skin inside a fold at rest, 0 to 1. Off by default: a crease is the colour of the skin beside it. |
+| `tone` | `0` | Darkening and reddening of the skin inside a fold at rest, 0 to 1. Off by default: a crease is the color of the skin beside it. |
 | `shade` | `0.4` | Occlusion in a crease the pose has closed, 0 to 1. At 1 a fully closed fold loses about a fifth of its light. Nothing at rest. |
 | `layer` | generated | Your own palm layer `{size, height, valley}`, or `null` for no palm relief. |
 | `joints` | `true` | Finger, thumb and wrist creases (toe creases on a foot). `false` for none, or your own list: see [Other digits](#other-digits-toes-or-anything-jointed). |
@@ -87,13 +87,15 @@ const whorl = await addRidges(mesh, {side, unitsPerMM, landmarks, palmLayer})
 | `knuckles` | `true` | Wrinkles on the back of the finger joints. |
 | `carved` | `'auto'` | Follow creases sculpted into the mesh instead of drawing over them: `'auto'` once enough are found on the palm side, `true` whatever is found, `false` never. See [Sculpted creases](#a-mesh-with-its-creases-sculpted-in). |
 | `carvedDepth` | `0.5` | How much of the depth of sculpted creases is drawn, 0 to 1. 1 is the mesh as sculpted. |
+| `plates` | `true` | Nails that are separate pieces of the mesh get no creases. `true` looks for them, `false` does not look, and a function `i => boolean` says which vertices are nail instead of looking. See [Nails that are separate pieces](#nails-that-are-separate-pieces). |
 
 `addCreases` returns:
 
 - `hand`: the hand description (side, scale, landmarks, palm frame).
 - `layer`: the palm layer in use. `setLayer(next)` swaps it, `null` clears it.
-- `joints`: where each joint crease was placed, in the palm frame in millimetres, with its `style` and, on a sculpted mesh, which sides the mesh carries (`carved`).
-- `carved`: what the mesh carries in its shape, `{length, ridged, palm, palmFolds, segments}` (millimetres, depth weighted), or `null` when it is not followed. `carvedDepth` reads and sets the share of their depth drawn.
+- `joints`: where each joint crease was placed, in the palm frame in millimeters, with its `style` and, on a sculpted mesh, which sides the mesh carries (`carved`).
+- `carved`: what the mesh carries in its shape, `{length, ridged, palm, palmFolds, segments}` (millimeters, depth weighted), or `null` when it is not followed. `carvedDepth` reads and sets the share of their depth drawn.
+- `plates`: the nail plates left without creases, one list of vertex numbers for each, or `[]`. See [Nails that are separate pieces](#nails-that-are-separate-pieces).
 - `update(dt?)` and `loads`: see [Pose](#pose).
 - `attach(whorl)`: hand the palm to ridges bound afterwards; `attach(null)` takes it back.
 - `dispose()`: removes everything this package added.
@@ -119,18 +121,18 @@ It needs no knowledge of the rig. At bind time it picks pairs of skin points on 
 - **Wrist.** Three faint creases. At rest the one nearest the palm reads and the others are barely there; they come up when the wrist bends. With ridges bound, the ridged skin of the palm ends along the one nearest the palm.
 - **Knuckles.** Short irregular wrinkles over the back of each finger joint.
 
-No crease changes the colour of the skin at rest: a fold reads through its shape alone. `tone` adds a tint if you want one.
+No crease changes the color of the skin at rest: a fold reads through its shape alone. `tone` adds a tint if you want one.
 
 ### A seed is a person
 
 A seed picks a person first, `palmTraits(seed)`, and the palm is drawn from that, within anatomy:
 
 - **Heart line (distal transverse fold):** where it ends (curving up into the index–middle web, between the index and middle fingers, under the middle finger, or running on under the index), how much it curves, how high it sits and how deep it is.
-- **Head line (proximal transverse fold):** its slope, from nearly level to steep toward the heel; its length, from ending mid-palm to nearly reaching the far edge; and whether it leaves the life line joined to it (about three in four) or starts a few millimetres above it.
+- **Head line (proximal transverse fold):** its slope, from nearly level to steep toward the heel; its length, from ending mid-palm to nearly reaching the far edge; and whether it leaves the life line joined to it (about three in four) or starts a few millimeters above it.
 - **Life line (thenar fold):** how wide it swings round the thumb mound, and where it and the head line leave the edge of the palm.
 - **The line up the middle of the lower palm:** strong (about 30%), faint (30%), broken (20%) or absent (20%), rising from the wrist, from the middle of the palm or curving in from the heel.
 - **Lesser creases and fine lines:** how many, and how busy the palm is, with the occasional extra line some people have (under the ring finger, across the heel toward the little finger, an arc above the heart line).
-- **Rare forms, only with `rare: true`:** a single transverse fold where heart and head lines merge (about 1.5% of seeds; reported in roughly 1–4% of people, more in some populations), and a Sydney line, a head line running right across the palm (6% of seeds; reported from a few per cent to about one in ten).
+- **Rare forms, only with `rare: true`:** a single transverse fold where heart and head lines merge (about 1.5% of seeds; reported in roughly 1–4% of people, more in some populations), and a Sydney line, a head line running right across the palm (6% of seeds; reported from a few percent to about one in ten).
 
 Seed `0` is the reference palm. The left and right hands with one seed are one person's. `addWhorl` gives the left hand the next seed, so its two palms differ; `creases: {seed: 7}` gives both the same person's. Turning `rare` on changes only the seeds that land on a rare form. `palmTraits(seed, {rare})` returns the person without drawing the palm, and `layer.folds.traits` has the person a palm was drawn from.
 
@@ -143,7 +145,50 @@ Some hand meshes have their creases cut into the geometry. Drawing folds over th
 - **Shallower than sculpted** (`carvedDepth`, default 0.5). The surface is not moved: near each carved line the normal is turned part of the way toward the skin without it, so the crease shades as if it were that share as deep. Set `creases.carvedDepth` at any time.
 - **Ridges part as deep as the line is drawn.** A carved line asks the ridges to part according to its depth times `carvedDepth`. Very shallow lines (fine wrinkles) ask for nothing, lesser lines thin the ridges, main lines and every flexion crease of a digit part them fully. Each parting fades out over the last 3 mm of its line. Where lines cross, each point follows the line that asks most there.
 
-Lines are found as narrow valleys: the mesh is smoothed at two widths (about 1 and 2 mm), and the difference keeps grooves while cancelling the overall shape of the hand. A mesh whose median edge is longer than 1.1 mm cannot hold a groove narrow enough to find and is taken to carry none. `findCarved(geometry, {unitsPerMM, include})` shows what a mesh carries. On a mesh of 100,000 skin vertices the search takes about 0.4 s at bind.
+Lines are found as narrow valleys: the mesh is smoothed at two widths (about 1 and 2 mm), and the difference keeps grooves while canceling the overall shape of the hand. A mesh whose median edge is longer than 1.1 mm cannot hold a groove narrow enough to find and is taken to carry none. `findCarved(geometry, {unitsPerMM, include})` shows what a mesh carries. On a mesh of 100,000 skin vertices the search takes about 0.4 s at bind.
+
+## Nails that are separate pieces
+
+Some hands come with their nails as pieces of their own: a small curved sheet over each fingertip, in the same mesh as the skin, with no triangle joining the two. A nail does not fold, so no crease is drawn on such a piece: no joint crease, no knuckle wrinkle and no palm line. Its shape is not searched for sculpted creases, and the joints are measured without it. For the creases, its vertices are left out as `include` leaves a vertex out. `creases.plates` lists what was taken, one list of vertex numbers for each piece.
+
+With ridges bound, the palm relief is drawn through the ridges' palm slot, and where that slot reaches is the ridges' to decide, not this option's. It covers the palm. On the hands with nail pieces that were tried, no vertex of a nail piece lay in it.
+
+Nothing in a mesh says which of its pieces are nails, so a piece is judged by where it lies and by its shape. A piece is all the vertices that triangles join, and vertices in the same place (to a thousandth of a millimeter) count as one. A mesh in one piece has no such nail, and nothing about it changes. In a mesh of several pieces, one is taken for a nail when all of this holds:
+
+- **It lies at the end of a digit.** None of its vertices is further from the digit's last segment than that segment is long. The last segment runs from the last joint to the fingertip. Joints read from a skeleton come without a fingertip: there it is taken to run on from the last joint, as long as the segment before it.
+- **It is a thin sheet.** Through the sheet, its vertices spread less than 0.08 of the segment's length, and less than half of what they spread across it.
+- **It is as wide as a nail.** Across the sheet, they spread 0.06 of the segment's length or more. An evenly meshed sheet about a fifth as wide as the segment is long does.
+
+Spread is the root mean square along the piece's own three main axes: the least is through the sheet, the middle one across it.
+
+Every other piece is skin, as it would be without this:
+
+- **A finger that is a piece of its own keeps its creases.** A finger segment lies as near to the end of the digit and is as wide, but it is round. The Three.js mannequin, Xbot.glb, is made of such pieces, and none of them is taken.
+- **A sleeve, a patch on the back of the hand or a ring at the root of a finger is not taken.** It is skin to this layer, as before. `include` is the way to leave such a piece out, of every layer.
+- **Whatever is thin, flat, as wide as a nail and that near a fingertip is taken,** nail or not. A thin ring worn on the outer half of a finger can be.
+
+What is not found:
+
+- A nail joined to the skin by triangles, or with a vertex in the same place as one of the skin. It is part of the skin's piece.
+- A long, deeply curved or thick nail, as a claw is. On a test finger whose last segment is 23 mm long, a nail was still taken that reached 20 mm past the fingertip, or wrapped a third of the way round the finger, or was a closed piece 3 mm thick. One that reached 22 mm past the fingertip, wrapped 140 degrees round, or was 4 mm thick was not.
+- Anything on a `hand` described without landmarks. There are no digits to judge by.
+- Nail pieces that are open sheets, on a hand with no bones and no `landmarks`. Such a hand is measured from its shape first, and that stops at the loose sheets with `Ambiguous hand`, with or without this search. Give `landmarks`.
+- Toenails, on the one foot tried. On a foot the same is done from the toes. The foot was one made up for testing, a block with five round toes, with a sheet laid on each toe in several sizes, and no sheet was taken. A foot's landmarks come without toe tips, so the last segment is taken as long as the one before it. That came to 6 to 9 mm on toes 6.5 to 11 mm in radius, and part of every sheet lay further from the segment than that. Name toenails with `plates`, as below.
+
+A loose piece of skin that is flat, as wide as a nail and at a fingertip cannot be told from a nail, and is taken for one.
+
+To decide it yourself:
+
+```js
+addCreases(mesh, {whorl, plates: false})                       // do not look: every piece is skin
+
+const nail = mesh.geometry.attributes._nail                    // say, a mark of your own on the nail's vertices
+addCreases(mesh, {whorl, plates: i => nail.getX(i) > 0.5})     // these are nail, and nothing is looked for
+
+await addWhorl(handMesh, {creases: {plates: false}})           // the same through addWhorl
+```
+
+A function is asked about every vertex of the mesh the creases are on. What it names gets no creases, whether it is joined to the skin or not, and comes as one list in `creases.plates`. `addWhorl` lifts a hand out of a one-mesh body into a mesh of its own, where the vertices are numbered anew, so there a function is for a hand that is a mesh by itself.
 
 ## Other digits: toes, or anything jointed
 
@@ -170,8 +215,8 @@ const creases = addCreases(mesh, {
 })
 ```
 
-- `root` puts a crease at the root of the digit: a fraction of the first segment, or `'web'` to find where the webs to its neighbours are. `span: [lo, hi]` keeps a web crease between two fractions of the first segment (0.3 and 0.72 unless given), and `rootStyle` names its style (`'base'` unless given).
-- A style is its crease lines (offset along the digit, depth, bank width, bow and how broken, in millimetres for a digit of 8.5 mm radius), how much they deepen when the joint closes (`gain`), how far round the digit they reach (`wrap`), how far to the side they may be drawn (`side`, in radii), rows of wrinkles over the back of the joint (`back`), how ridges are asked to thin toward each line (`taper`, `part`), rounded banks (`round`) and the fine line at the bottom of each crease (`cleft`). Built in: `tip`, `middle`, `base`, `thumb` and `wrist` for a hand, `toe` and `ball` for a foot. `src/joints.js` documents the fields.
+- `root` puts a crease at the root of the digit: a fraction of the first segment, or `'web'` to find where the webs to its neighbors are. `span: [lo, hi]` keeps a web crease between two fractions of the first segment (0.3 and 0.72 unless given), and `rootStyle` names its style (`'base'` unless given).
+- A style is its crease lines (offset along the digit, depth, bank width, bow and how broken, in millimeters for a digit of 8.5 mm radius), how much they deepen when the joint closes (`gain`), how far round the digit they reach (`wrap`), how far to the side they may be drawn (`side`, in radii), rows of wrinkles over the back of the joint (`back`), how ridges are asked to thin toward each line (`taper`, `part`), rounded banks (`round`) and the fine line at the bottom of each crease (`cleft`). Built in: `tip`, `middle`, `base`, `thumb` and `wrist` for a hand, `toe` and `ball` for a foot. `src/joints.js` documents the fields.
 - The frame under `hand.palm` is only a coordinate system here: any origin and three unit axes.
 - Pose deepening and the ridge parting work for these joints as for a hand's.
 
@@ -183,6 +228,7 @@ With whorl-three bound to a foot (`whorl.hand.part === 'foot'`), `addCreases(mes
 - Two textures: the palm map (RGBA half float with mips: about 3 MB at 560, 11 MB at 1024, 13 MB at 1120) and a half-size map for pose.
 - Joint creases are evaluated per pixel from one frame per joint: 15 on a hand, at most 32 (`JOINTS`). The shader is written for the joints and styles of the bind; vertices far from every joint skip the loop.
 - About 0.4 s on the main thread to generate a palm at 1024 or 1120, a little more with a slope budget.
+- Looking for nail plates, at bind: 5 to 20 ms on a hand of 60,000 vertices in one piece, 20 to 120 ms on one of 70,000 with five plates (in Node, on a desktop PC that was doing other work too).
 - GLSL names start with `crease` or `vCrease`. The hook chains `onBeforeCompile`, extends `customProgramCacheKey`, and puts both back on `dispose()`.
 
 ## Limits
@@ -192,10 +238,11 @@ With whorl-three bound to a foot (`whorl.hand.part === 'foot'`), `addCreases(mes
 - **Fine creases are grooves, not light lines.** In raking light the fine creases of a real palm are bright hairlines; here they are faint grooves.
 - **A fold's look depends on the light.** Folds read through shading alone, so a fold on skin that turns toward the light is soft.
 - **Sculpted creases are followed, not remade.** `carvedDepth` makes them shallower by shading, so a crease seen edge on keeps its sculpted silhouette. Creases painted into a normal map are not found, only creases in the geometry.
+- **A nail is known only as a separate piece.** A nail modeled into the skin is skin to this layer, unless `plates` names its vertices. See [Nails that are separate pieces](#nails-that-are-separate-pieces) for what is and is not taken for one.
 - **A foot is only its toes:** no lines across the ball of the foot, none in the arch, no ankle.
 - **One bind per mesh,** with one frame and at most 32 joints: a body mesh with two hands and two feet cannot have all four.
 - **No wrinkles over the large knuckles** at the roots of the fingers, and nothing on the back of the hand.
 
-## Licence
+## License
 
 MIT, see `LICENSE`. Part of this code began in a fork of [Humanoit](https://github.com/azakhary/humanoit) (MIT), whose copyright line the license carries.

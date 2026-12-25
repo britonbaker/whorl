@@ -4,7 +4,7 @@ const TOP=['side','print','age','style','color','palm','landmarks','unitsPerMM',
 const LAYERS={
   skin:['preset','age','shine','redness','glow','dryness','freckles','spots','pores','veins','patches','depth','fade','seed'],
   ridges:['height','thickness','ridgeSpacing','scatter','finish','smooth','resolution','patterns','flow','print','printSeed','palmLayer','part','solve'],
-  creases:['depth','folds','fine','tone','shade','rare','knuckles','joints','styles','carved','carvedDepth','layer','size','seed'],
+  creases:['depth','folds','fine','tone','shade','rare','knuckles','joints','styles','carved','carvedDepth','plates','layer','size','seed'],
   nails:['polish','shine','color','seed'],
   tone:['contrast','creases','blood','color','palm','seed','volar']
 }

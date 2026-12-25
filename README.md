@@ -27,7 +27,7 @@ mesh. Each character gets prints of its own, the same ones every time it loads.
 ## What it adds
 
 - **Ridges.** A different print on every finger, running on down into the palm.
-- **Creases.** Palm lines, finger folds and knuckles. The ridges thin out beside them.
+- **Creases.** Palm lines, finger folds and knuckles. The ridges thin out beside them. Nails that are separate pieces of the mesh are looked for and get none ([how](docs/creases.md#nails-that-are-separate-pieces)).
 - **Skin.** Pores, fine lines, folds over the knuckles and uneven shine on the back of the hand. Set age, dryness, freckles and more.
 - **Nails.** A pink bed, a half moon, a cuticle and a pale edge, on a mesh that has none or on the ones it came with. Natural, buffed or painted. Skipped when your model has a skin texture.
 - **Palm color.** Palms are paler than the backs of hands, and the darker the skin, the bigger the difference. Skipped when your model has a skin texture.

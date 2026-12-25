@@ -4,6 +4,7 @@ import {handJoints,footJoints,placeJoints,digitCreases,STYLES,JOINTS} from './jo
 import {bindPose} from './pose.js'
 import {palmCreases,palmTraits} from './palm.js'
 import {findCarved,carvedField,carvedOnSkin,carvedFlexion,palmFrameOf} from './carved.js'
+import {findPlates} from './plates.js'
 export {palmCreases,palmTraits,describeHand,palmFrame,palmCoords,palmPoint,fromTips,detectHand,rigLandmarks,packLayer,digitCreases,handJoints,footJoints,STYLES,JOINTS,findCarved}
 
 // whorl-three clips slope at 0.11 mm per texel of its palm tile. Palms made
@@ -37,7 +38,7 @@ export const FOLDS=2.9
 // slot, so ridges and creases share one texture and ridges flatten inside
 // the folds. Everything Whorl has no slot for is drawn by this package's
 // own shader hook either way.
-export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,landmarks,include,
+export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,landmarks,include,plates=true,
   layer,depth=DEPTH,folds=FOLDS,fine,seed=0,rare=false,size,joints=true,styles,knuckles=true,tone=0,shade=.4,carved='auto',carvedDepth=CARVED_DEPTH}={}){
   const {geometry:g,material:m}=mesh
   if(!g?.attributes.position||!m?.isMeshStandardMaterial||g.hasAttribute('creaseRest'))
@@ -57,9 +58,26 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
   if(!(tone>=0&&tone<=1)||!(shade>=0&&shade<=1))throw RangeError('tone and shade must be between zero and one')
   if(carved!=='auto'&&typeof carved!=='boolean')throw TypeError("carved is 'auto', true or false")
   if(typeof rare!=='boolean')throw TypeError('rare is true or false')
+  if(typeof plates!=='boolean'&&typeof plates!=='function')throw TypeError('plates is true, false or a function of the vertex number')
   const between=v=>{if(!(v>=0&&v<=1))throw RangeError('carvedDepth must be between zero and one');return v}
   between(carvedDepth)
   hand??=describeHand(mesh,{side,unitsPerMM,landmarks,include})
+  // A nail that is a piece of its own does not fold: no crease is drawn on
+  // it and nothing is measured off it. plates: true finds such pieces (see
+  // plates.js), a function says which vertices they are, false leaves the
+  // mesh as it is. From here on they are left out, as include leaves a
+  // vertex out. A mesh without any goes on exactly as before.
+  const loose=plates===true?findPlates(g,hand,include):[]
+  if(typeof plates==='function'){
+    const named=[]
+    for(let i=0;i<g.attributes.position.count;i++)if(plates(i))named.push(i)
+    if(named.length)loose.push(named)
+  }
+  if(loose.length){
+    const nail=new Uint8Array(g.attributes.position.count),given=include
+    for(const part of loose)for(const i of part)nail[i]=1
+    include=i=>!nail[i]&&(!given||given(i))
+  }
   // Which part of the body this is: whorl-three says 'hand' or 'foot'.
   // The fold map below is a palm's, and so is the wrist. Anything else
   // gets neither: a sole has no heart line and a heel does not fold.
@@ -137,6 +155,9 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
     },
     // Where the joint creases were placed, in the palm frame (mm).
     joints:fitted,
+    // The nail plates left without creases: a list of vertex numbers for
+    // each. Vertices named through the plates option come as one list.
+    plates:loose,
     // Call after the pose changes (after matrices are current) to deepen
     // the creases the pose has closed. Pass elapsed seconds to have skin
     // settle over a few frames; leave it out to follow the pose exactly.

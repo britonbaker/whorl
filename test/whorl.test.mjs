@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {BufferGeometry,CapsuleGeometry,CylinderGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,MeshStandardMaterial,MeshToonMaterial,ShaderLib,Texture} from 'three'
-import {addWhorl} from '../src/index.js'
+import {BufferGeometry,CapsuleGeometry,CylinderGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,MeshStandardMaterial,MeshToonMaterial,PlaneGeometry,ShaderLib,Texture} from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {addWhorl,fromTips} from '../src/index.js'
 import {prepare} from '../src/ridges/pack.js'
 import {placeNails} from '../src/nails/index.js'
 import {growNet} from '../src/skin/net.js'
@@ -81,4 +82,12 @@ test('a nail sits on the back of its finger, in the middle of it, just short of 
 test('a nail that is a piece of its own is found, and measured',()=>{
   const g=finger(1,true),[f]=placeNails(g,{pads:[pad],unitsPerMM:1});assert(f.own?.length>40);const first=g.attributes.position.count-f.own.length;assert(f.own.every(i=>i>=first))
   assert(Math.abs(f.end.y-25.7)<.4,f.end.y);assert(Math.abs(f.long*f.scale-11.4)<.6,f.long*f.scale);assert(Math.abs(f.half*f.scale-(.7*8.4+.2))<.5,f.half*f.scale)
+})
+test('a nail plate that is a piece of its own gets no creases, unless creases: {plates: false}',async t=>{
+  // A small sheet of its own over the last joint of the index finger. exact keeps the fingertips where they are given.
+  const log=workers(t),joint=fromTips(landmarks,'left').fingers[1][2],first=sheet().attributes.position.count,plate=[0,1,2,3,4,5,6,7,8].map(k=>first+k),given={...where,landmarks:{...landmarks,exact:true}}
+  const plated=()=>new Mesh(mergeGeometries([sheet(),new PlaneGeometry(10,12,2,2).translate(joint.x,joint.y+3,-1)]),new MeshStandardMaterial({color:'#a56a49'}))
+  const below=w=>{const rest=w.hands[0].mesh.geometry.attributes.creaseRest,out=[];for(let i=0;i<rest.count;i++)if(rest.getW(i)<0)out.push(i);return out}
+  const a=await addWhorl(plated(),given);assert.deepEqual(below(a),plate);assert.deepEqual(a.hands[0].creases.plates,[plate]);assert.deepEqual([a.notes,log],[[],[]]);a.dispose()
+  const b=await addWhorl(plated(),{...given,creases:{plates:false},tone:false,skin:false,nails:false});assert.deepEqual(b.hands[0].creases.plates,[]);assert.deepEqual(below(b),[]);b.dispose()
 })
