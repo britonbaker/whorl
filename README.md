@@ -2,7 +2,7 @@
 
 Fingerprints, creases, skin and nails for any 3D hand. One call in Three.js. No textures, no UVs.
 
-[![A fingertip, half smooth and half with a fingerprint](images/split.jpg)](https://whorl.britonbaker.com)
+[![Two fingers with a white line down the middle: smooth on the left without Whorl, fingerprints and creases on the right with it](images/split.jpg)](https://whorl.britonbaker.com)
 
 **[Try it in your browser](https://whorl.britonbaker.com)** · [One-file example](example/index.html) · [Options](#what-it-adds)
 
