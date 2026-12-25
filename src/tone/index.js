@@ -84,17 +84,17 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
     q.fromBufferAttribute(p,i)
     const X=q.x/mm,Y=q.y/mm,Z=q.z/mm
     const lumps=cloud(X/23,Y/23,Z/23,seed)+.5*cloud(X/9,Y/9,Z/9,seed+7)
-    let wide=9,wrist=0,x=0,y=99
+    let wide=9,past=3,wrist=0,x=0,y=99
     if(frame){
       r.copy(q).sub(frame.w).divideScalar(mm);x=r.dot(frame.x);y=r.dot(frame.y)
-      // Pigment lets go within a centimetre along the little finger's side,
-      // and over three toward the thumb, whose base stays half brown.
-      const palm=1-smooth(62,84,y)
-      wide=9+palm*(3+20*smooth(6,-34,x))
+      // A dark hand's palm is pale to its very sides, the mound of the thumb
+      // and the thumb's root with it. Only there does the brown come in, softly.
+      const palm=1-smooth(62,84,y),thumb=Math.max(palm*smooth(6,-34,x),smooth(-34,-48,x)*(1-smooth(90,110,y)))
+      wide=9-3*palm+thumb;past=3+5*palm+4*thumb*(1+.4*(1-palm))
       wrist=1-smooth(-9,21,y+5*lumps)
     }
     const from=d[i]+wide*.55*lumps
-    let left=1-smooth(-3,wide,from)
+    let left=1-smooth(-past,wide,from)
     left=1-(1-left)*(1-wrist)
     // Never quite even inside the palm either.
     left=left+(1-left)*Math.max(0,.07+.16*lumps)
