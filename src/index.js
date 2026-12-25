@@ -39,11 +39,11 @@ export {findHands} from './character.js'
 const soft=(depth,width,{at=0,back=0,...more}={})=>({lines:[[at,depth,width,0,0]],...(back===undefined?{}:{back}),...more})
 const LOOKS={
   real:{ridges:{},creases:{},skin:{}},
-  // As an animated film would draw it: a faint print of a few wide lines on each fingertip, never quite even, and bare skin elsewhere, one soft fold at each joint, and light that goes a little way into the skin.
+  // As an animated film would draw it: a faint print of a few wide lines, never quite even, on the fingertips and fainter still on the palm, a little more color than in life, one soft fold at each joint, and light that goes a little way into the skin.
   stylized:{ridges:{rings:12,height:.46,thickness:.55,scatter:.88,finish:.15},
-    creases:{fine:0,depth:.22,folds:1.6,tone:.3,size:160,knuckles:false,styles:{tip:soft(.5,2.4,{at:-3,girth:.9,shift:.07}),thumbtip:soft(.5,2.4,{at:-1,girth:.9}),middle:soft(.6,2.6),base:soft(.6,2.8,{girth:1.12,back:undefined}),thumb:soft(.5,2.6,{girth:1.15}),
+    creases:{fine:0,depth:.22,folds:1.6,tone:.3,size:512,knuckles:false,styles:{tip:soft(.5,2.4,{at:-3,girth:.9,shift:.07}),thumbtip:soft(.5,2.4,{at:-1,girth:.9}),middle:soft(.6,2.6),base:soft(.6,2.8,{girth:1.12,back:undefined}),thumb:soft(.5,2.6,{girth:1.15}),
       wrist:{lines:[[2.5,.17,1.6,0,0]],gain:4,wrap:[.75,1.35],reach:12,part:[.22,.29,.3],taper:[.22,.17,.17,.6,1],cleft:0,round:false,end:[0,1.4]}}},
-    skin:{preset:'cartoon',glow:.6,redness:.6,shine:.4,depth:0}}
+    skin:{preset:'cartoon',glow:.6,redness:.6,shine:.4,vivid:.22,depth:0}}
 }
 export async function addWhorl(object,options={}){
   checkOptions(options);checkColor('color',options.color,Color);checkColor('palm',options.palm,Color)

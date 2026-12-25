@@ -55,7 +55,7 @@ vec3 skinDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
   return max(irradiance+(clamp(vec3(dot(normalize(n-s.r*skinDelta),l),dot(normalize(n-s.g*skinDelta),l),dot(normalize(n-s.b*skinDelta),l)),0.,1.)-dotNL)*color,0.);
 }
 // Light under the skin. Set just before the lights are added up.
-uniform vec3 skinLook2; // x how much light goes through, y how much oil, z how red
+uniform vec4 skinLook2; // x how much light goes through, y how much oil, z how red, w how much stronger the color
 vec3 skinFacet=vec3(0.),skinPlain=vec3(0.,0.,1.),skinWrap=vec3(0.),skinPast=vec3(0.),skinLit=vec3(0.);
 float skinOn=0.,skinThick=30.,skinOil=0.,skinOilWide=.1,skinShade=-1.,skinPale=1.;
 // What the lights leave out: light that enters skin beside a shadow's edge, or
@@ -165,6 +165,8 @@ const fragment=`{
   // Blood shows on the back and sides, right to the fingertips. The palm side has a color of its own.
   float sides=1.-smoothstep(.4,.68,vSkinField.x),tint=cover*sides;flesh*=sides;
   // Light spreads a few millimetres, which is far round a finger and a little way round the hand.
+  // Stronger color at the same lightness, for drawn characters.
+  if(skinLook2.w>0.)diffuseColor.rgb=max(vec3(0.),mix(vec3(dot(diffuseColor.rgb,vec3(.21,.72,.07))),diffuseColor.rgb,1.+.8*skinOn*skinLook2.w));
   skinPale=smoothstep(.05,.42,dot(diffuseColor.rgb,vec3(.21,.72,.07)));
   // The mound of the thumb is no finger: taken for one, it shone red like a bruise.
   float slim=digit*(1.-vSkinRoot);
@@ -389,6 +391,7 @@ async function netFor(seed){
 // veins      0 to 1, their color only
 // redness    0 to 1, over the knuckles and in patches
 // glow       0 to 1, light under the skin: soft red shadow edges, fingers that shine through
+// vivid      0 to 1, stronger color at the same lightness, for drawn characters
 // preset     'closeup', 'character', 'crowd' or 'cartoon'. Set when bound.
 // patches    0 to 1, skin without pigment, as in vitiligo
 // fade       set when bound: millimetres over which the skin ends at the open edge of a hand cut from a body
@@ -466,9 +469,9 @@ export async function addSkin(mesh,options={}){
   const name=options.preset??'closeup';if(!Object.hasOwn(PRESETS,name))throw RangeError('preset must be one of '+Object.keys(PRESETS).join(', '))
   const given=Object.fromEntries(Object.entries(options).filter(([,v])=>v!==undefined));return bindSkin(mesh,{...PRESETS[name],...given,detail:PRESETS[name].detail})
 }
-async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,freckles=0,spots=null,pores=.5,shine=.5,veins=.3,redness=.5,patches=0,glow=.5,fade=0,side,unitsPerMM,landmarks,include}){
+async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,freckles=0,spots=null,pores=.5,shine=.5,veins=.3,redness=.5,patches=0,glow=.5,vivid=0,fade=0,side,unitsPerMM,landmarks,include}){
   checkDepth(depth);seedOf(seed);if(!(fade>=0&&fade<=200))throw RangeError('fade must be between zero and 200 millimetres')
-  const look={age,dryness,freckles,spots,pores,shine,veins,redness,patches,glow};checkLook(look)
+  const look={age,dryness,freckles,spots,pores,shine,veins,redness,patches,glow,vivid};checkLook(look)
   const no=refusal(mesh);if(no)return without(mesh,no,look,depth)
   const {geometry:g,material:m}=mesh,rnd=random(seedOf(seed)^0x51ab)
   let hand,laid,net,read
@@ -490,14 +493,14 @@ async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,fr
   // Depths in millimetres: lines across, slanting lines, finest lines, pores.
   const deep={value:new Vector4()},ink={value:0},fold={value:1},grown={value:1},J=knuckles.length,joints=knuckles.flatMap((j,i)=>[new Vector4(...j.at,j.kind+4*i),new Vector4(...j.run,0),new Vector4(...j.side,i===0||(hand.landmarks.secondThumb&&i===J-2)?1:0)]),shift={value:new Vector2(rnd()*NET.mm,rnd()*NET.mm)}
   // What this seed makes of the settings: the same ones never give two people the same skin.
-  const own=[0,0,0,0,0,0].map(()=>rnd()-.5),skinLook={value:new Vector4()},skinOwn={value:new Vector4(1+.5*(rnd()-.5),1+.8*(rnd()-.5),1+.7*(rnd()-.5),rnd()*97)},skinMarks={value:new Vector4()},skinShine={value:0},skinLook2={value:new Vector3(1,1,1)},skinGrown={value:0},ease=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+  const own=[0,0,0,0,0,0].map(()=>rnd()-.5),skinLook={value:new Vector4()},skinOwn={value:new Vector4(1+.5*(rnd()-.5),1+.8*(rnd()-.5),1+.7*(rnd()-.5),rnd()*97)},skinMarks={value:new Vector4()},skinShine={value:0},skinLook2={value:new Vector4(1,1,1,0)},skinGrown={value:0},ease=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
   const spotted=()=>look.spots??Math.min(1,ease(.55,1,Math.min(1,Math.max(0,look.age+.08*own[0])))*(.7+.6*(own[3]+.5)))
   function dress(){
     const a=Math.min(1,Math.max(0,look.age+.08*own[0])),old=ease(.35,1,a),young=1-ease(0,.35,a),dry=(look.dryness+.14*own[1]-.35)/(look.dryness<.35?.35:.65),k=depth*(1-.5*young)
     deep.value.set(.025*(1+.4*old+.6*Math.max(0,dry)),.024*(1+.2*old+.6*Math.max(0,dry)),.02*(1+.5*Math.max(0,dry))*(1-.3*old),.04*(1+.25*Math.max(0,-dry))).multiplyScalar(k)
     ink.value=20*(1-.2*old)*(1-.3*Math.max(0,dry));fold.value=k*(1+.55*old)
     skinLook.value.set(old,Math.min(1,Math.max(-1,dry)),Math.min(1,look.freckles&&look.freckles*(1+.3*own[2])),spotted())
-    skinMarks.value.set(Math.min(1,look.veins*(1+.5*old)*(1+.4*own[4])),look.patches,2*look.redness*(.95+.3*own[5]),2*look.pores);skinShine.value=look.shine-.5;skinLook2.value.set(2*look.glow,1.05*look.shine*(1+.3*own[1]),1);skinGrown.value=a
+    skinMarks.value.set(Math.min(1,look.veins*(1+.5*old)*(1+.4*own[4])),look.patches,2*look.redness*(.95+.3*own[5]),2*look.pores);skinShine.value=look.shine-.5;skinLook2.value.set(2*look.glow,1.05*look.shine*(1+.3*own[1]),1,look.vivid);skinGrown.value=a
   }
   const set=d=>{checkDepth(d);depth=d;dress()}
   set(depth)

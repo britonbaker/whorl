@@ -57,6 +57,7 @@ Fine tuning:
 | `freckles` | 0 to 1 | 0 | Small spots of pigment |
 | `spots` | 0 to 1 | follows `age` | Age spots, in clusters. Set to `null` to follow age again |
 | `patches` | 0 to 1 | 0 | Skin without pigment, as in vitiligo |
+| `vivid` | 0 to 1 | 0 | Stronger color at the same lightness, for drawn characters. `style: 'stylized'` uses .22 |
 
 ## Light
 

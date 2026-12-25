@@ -77,7 +77,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
   float texelsP=max(length(sxP),length(syP))/ridgeScale;
   float footD=max(8.25*max(length(dx),length(dy))/(ridgeMM*vRidgeScale),.25*max(length(sxD),length(syD))/ridgeScale);
   // A drawn print has wide lines, which hold up from as much further away.
-  float grown=ridgeBold>0.?0.:1.;footD/=max(1.,ridgeBold);
+  float grown=ridgeBold>0.?0.:1.;footD/=max(1.,ridgeBold);texelsP/=max(1.,ridgeBold);
   float footprint=palm?texelsP:footD;
   float area=smoothstep(0.,.8,vRidgeCoverage);
   roughnessFactor=mix(roughnessFactor,max(.52,roughnessFactor),area*ridgeFinish);
@@ -182,7 +182,10 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       // Fade before the ridges alias, and flatten them inside folds.
       vec2 turn=q.yz*k;
       float cycles=length(vec2(dot(turn,sxP),dot(turn,syP)))/6.2831853;
-      float sharp=grown*(1.-smoothstep(.2,.45,cycles))*fadeP*share*whorlStand(worn,r.x);
+      // Drawn, the palm's lines are fainter than the fingertips'.
+      // Lines this wide would cut a fold into dashes, so they stop further from it.
+      worn=max(worn,(1.-grown)*smoothstep(.03,.22,valley));
+      float sharp=mix(.7,1.,grown)*(1.-smoothstep(.2,.45,cycles))*fadeP*share*whorlStand(worn,r.x);
       // Skin that carries little weight has shallower ridges: the inner
       // arch of a sole, the outer base of a thumb. A part says where.
       vec2 rest=(chart*100.-vec2(50.,10.)-ridgeRest.xy)*ridgeRest.zw;
@@ -193,7 +196,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       sharp*=1.-low*(1.-clamp(ridgeTaper.z+.3*smoothstep(-.45,.55,mottling+.3*vessels),0.,1.));
       sharp*=ridgeTall*patchy*mix(1.,.6,smoothstep(ridgeDigits.x,ridgeDigits.y,high));
       crest+=(r.x-.5)*min(1.,sharp);
-      vec2 lean=ridgePalmHeight*sharp*r.yz*k*whorlFlat(r.x,close);
+      vec2 lean=ridgePalmHeight*max(1.,ridgeBold)*sharp*r.yz*k*whorlFlat(r.x,close);
       // Another layer's relief, which is not ours to wear down.
       vec2 drawn=(relief.ba*255.-128.)/127.;
       lean+=drawn*abs(drawn)*.11*layer*-min(0.,vRidge.w)*fadeP;

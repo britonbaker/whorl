@@ -89,7 +89,7 @@ vertices belong to it.
 | `smooth` | `1` | 0 to 1. How far the material's own normal-map detail is flattened under the prints. See below. |
 | `scatter` | `0.6` | 0 to 1. How far light under the skin softens the ridges in the diffuse light. See [Light through the ridges](#light-through-the-ridges). |
 | `height` | `1.25` | 0 to 1.5. How far the ridges stand out: 0 leaves none, .6 is worn. Can be changed later on the handle. |
-| `rings` | `0` | 3 to 14 draws the print instead of growing it, for drawn characters: that many wide lines from the middle of each fingertip to its edge, and bare skin elsewhere. They waver, swell, split and stop the way real ones do. 0 grows real ridges. `style: 'stylized'` uses 12, drawn faint; `{rings: 6, height: 1, thickness: 1.2}` is bold. asking for a `ridgeSpacing` there grows them again. |
+| `rings` | `0` | 3 to 14 draws the print instead of growing it, for drawn characters: that many wide lines from the middle of each fingertip to its edge, and the same wide lines, fainter, over the palm and the lower fingers. They waver, swell, split and stop the way real ones do. 0 grows real ridges. `style: 'stylized'` uses 12, drawn faint; `{rings: 6, height: 1, thickness: 1.2}` is bold. asking for a `ridgeSpacing` there grows them again. |
 | `thickness` | `2` | 0 to 3. A ridge is thicker skin, so seen straight on it is a little darker and warmer than the furrow beside it. 0 turns that off. |
 | `flow` | none | `{ends, wander}`, each 0 to 2, 1 as usual: how many ridges start or stop on a fingertip, and how much they stray. Not kept in the print ID, and seed 0 ignores it. |
 | `landmarks`, `include` | | See above. |

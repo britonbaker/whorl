@@ -92,5 +92,6 @@ export function prepare(field){
     packed[4*i+3]=encode(.5*(h[i+width]-h[i-width]))
   }
   packPalm(packed,width,palmLayer)
-  return {width,height,packed,palm:palmField(side,profile.rings?{...profile,join:[],rings:0}:profile,profile.rings?{}:map.userData.fields),info}
+  // Under a drawn print the palm has lines of its own, a little wider than the fingertips'.
+  return {width,height,packed,palm:profile.rings?palmField(side,{...profile,join:[],wide:1.25*info.reduce((s,i)=>s+i.pitch,0)/info.length/OF_LIFE}):palmField(side,profile,map.userData.fields),info}
 }

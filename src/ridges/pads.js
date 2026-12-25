@@ -734,8 +734,8 @@ function takeUp(join,fields,a,b,fx,fy,W,H,reach){
 // segments. Its box comes from the part (src/parts.js): for a hand, X -70
 // to 70 and Y -10 to 150.
 export const PALM_CELLS=140,PALM_BOX=partNamed().box
-export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts=[],join=[],part,reach}={},fields={}){
- const shape=partNamed(part)
+export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts=[],join=[],part,reach,wide:drawn=0}={},fields={}){
+ const shape=partNamed(part);if(drawn)ridgeSpacing=drawn
  const step=100/PALM_CELLS,[X0,Y0,X1,top]=shape.box,Y1=reach??top
  const W=Math.round((X1-X0)/step)+1,H=Math.round((Y1-Y0)/step)+1,N=W*H
  const a=new Float32Array(N),b=a.slice(),fx=a.slice(),fy=a.slice()
@@ -769,7 +769,7 @@ export function palmField(side,{width=1,palm=1,ridgeSpacing=1,printSeed=0,shafts
    seed=random?4294967296*random():(Math.imul(seed,1664525)+1013904223)>>>0
    a[k]=Math.cos(seed*TAU/4294967296);b[k]=Math.sin(seed*TAU/4294967296)
  }
- branchPairs(fx,fy,W,H,random?Math.floor(4294967296*random()):hand>0?367:413,Math.round(85*N/141/141),3.3/step)
+ branchPairs(fx,fy,W,H,random?Math.floor(4294967296*random()):hand>0?367:413,Math.round(85*N/141/141/(drawn?drawn*drawn:1)),3.3*(drawn||1)/step)
  const held=join.length?takeUp(join,fields,a,b,fx,fy,W,H,10/step):null
  relaxPhase(a,b,fx,fy,W,44,null,held)
  const cells={phi:new Float64Array(N),U:new Float64Array(N),V:new Float64Array(N),C:new Float64Array(N)}
