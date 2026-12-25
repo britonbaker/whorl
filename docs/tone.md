@@ -34,8 +34,8 @@ tone.dispose()
 
 One number per point says how much of the back of the hand's pigment is
 left. It is 1 on the back, a little more over the joints, and near 0 in the
-middle of the palm. It fades within a centimetre on the little finger's
-side, over about three toward the thumb, and over the wrist. Folds and the
+middle of the palm. It fades in over about a centimetre at the
+palm's outer sides, the mound of the thumb included, and over the wrist. Folds and the
 furrows between ridges hold more. Everything scales with how pigmented the
 hand is. On light skin the folds are a little darker and warmer instead.
 A light palm is as light as the back but a little pinker, most of all on the
@@ -53,8 +53,8 @@ least squares fit to 15 people, Table 1 of
   sees more sun and is usually darker.
 - Hues, creases and knuckles on dark skin were matched by eye to photographs of six dark hands. No published measurements of palm color were found.
 - Only lightness was measured in people. The hues, the crease colour and the
-  red of the fingertips are set by eye. The width of the fade was matched to
-  one public-domain photograph of one dark-skinned hand.
+  red of the fingertips are set by eye. Where the palm turns brown was matched by
+  eye to photographs of five dark-skinned hands.
 - The pink of light palms was set from three photographs of palms and one of a
   palm beside its wrist, not from measurements of people.
 - Albedo is treated as if it were the measured skin colour.
