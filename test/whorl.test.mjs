@@ -34,8 +34,14 @@ test('growth reaches every layer, and leaves the settings alone',async t=>{
 })
 test('stylized is bolder and plainer, and an option given by name wins',async t=>{
   workers(t);const a=await addWhorl(hand(),{...where,style:'stylized'}),b=await addWhorl(hand(),{...where,style:'stylized',skin:{age:.8},ridges:{ridgeSpacing:1}})
-  assert.equal(a.hands[0].skin,null);assert.match(a.hands[0].ridges.print,/-s190/);assert.equal(b.hands[0].skin.age,.8);assert.doesNotMatch(b.hands[0].ridges.print,/-s/)
+  assert.equal(a.hands[0].skin.skipped??null,null);assert.doesNotMatch(a.hands[0].ridges.print,/-s/);assert.equal(b.hands[0].skin.age,.8);assert.doesNotMatch(b.hands[0].ridges.print,/-s/)
   a.dispose();b.dispose();await assert.rejects(addWhorl(hand(),{...where,style:'cartoon'}),/style must be/)
+})
+test('a drawn print is a few clean lines, and a spacing asked for grows real ridges instead',async t=>{
+  workers(t);const drawn=await addWhorl(hand(),{...where,style:'stylized'}),grown=await addWhorl(hand(),{...where,style:'stylized',ridges:{ridgeSpacing:1.5}}),old=await addWhorl(hand(),{...where,style:'stylized',age:70})
+  const bold=w=>{const s={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};w.hands[0].mesh.material.onBeforeCompile(s);return s.uniforms.ridgeBold.value}
+  assert(bold(drawn)>1.5);assert(bold(old)>1.5);assert.equal(bold(grown),0);for(const w of [drawn,grown,old])w.dispose()
+  await assert.rejects(addWhorl(hand(),{...where,ridges:{rings:2}}),/rings must be 3 to 14/)
 })
 test('a hand the skin cannot be laid on keeps the rest, and says why',async t=>{
   const log=workers(t,'no room'),w=await addWhorl(hand(),where),h=w.hands[0];assert.match(h.skin.skipped,/no room/);assert(h.ridges&&h.creases&&h.tone);assert.equal(log.length,1);w.growth=.5;w.growth=1;w.update();w.dispose()
@@ -46,7 +52,7 @@ test('a bad setting is an error, and leaves the hand as it was',async t=>{
 test('a toon material takes every layer, stylized unless told otherwise',async t=>{
   workers(t);const mesh=hand(new MeshToonMaterial({color:'#a56a49'})),m=mesh.material,hook=m.onBeforeCompile,key=m.customProgramCacheKey()
   const draw=()=>{const s={uniforms:{},vertexShader:ShaderLib.toon.vertexShader,fragmentShader:ShaderLib.toon.fragmentShader};m.onBeforeCompile(s);return s.fragmentShader}
-  const plain=await addWhorl(mesh,where);assert.equal(plain.hands[0].skin,null);assert.match(plain.hands[0].ridges.print,/-s190/)
+  const plain=await addWhorl(mesh,where);assert.equal(plain.hands[0].skin,null);assert.doesNotMatch(plain.hands[0].ridges.print,/-s/)
   const f=draw(),at=x=>{assert.equal(f.split(x).length,2,x);return f.indexOf(x)}
   // Roughness is declared before the layers change it, and nothing of the standard material is left.
   assert(at('float roughnessFactor=1.;')<at('ridgeGrowth<1.')&&at('ridgeGrowth<1.')<at('#include <lights_toon_fragment>'));assert(!f.includes('<lights_physical_fragment>'));assert(!m.isMeshStandardMaterial)

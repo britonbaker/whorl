@@ -38,7 +38,7 @@ import {addWhorl, printFor} from 'whorl-three'
 await addWhorl(character, {print: 'W-7K3FQ2M9'})    // a person, by ID (whorl.print says which)
 await addWhorl(character, {print: printFor('ana')}) // or by name: a player, an extra in a crowd
 await addWhorl(character, {side: 'right'})          // one hand
-await addWhorl(character, {style: 'stylized'})      // bolder, simpler, for drawn characters
+await addWhorl(character, {style: 'stylized'})      // a few clean lines and soft folds, for drawn characters
 await addWhorl(character, {age: 78, skin: {freckles: .3}}) // in years: skin, ridges and folds together
 await addWhorl(character, {ridges: false})          // leave a layer out: here, palm lines and no prints
 await addWhorl(character, {ridges: {resolution: 2}}) // close-ups

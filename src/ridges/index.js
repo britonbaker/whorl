@@ -5,7 +5,7 @@ import {grainTile} from './grain.js'
 import {packPalm,palmTile,readLayer} from './pack.js'
 import {printId,parsePrint,printFor,SPACINGS,spacingFor} from './print.js'
 import {PARTS,partFor} from './parts.js'
-import {span} from './pads.js'
+import {span,OF_LIFE} from './pads.js'
 export {fitHand,palmCoords,palmPoint,fromTips,detectHand,rigLandmarks,footLandmarks,readLayer,printId,parsePrint,printFor,SPACINGS,PARTS,partFor}
 
 // Where a point lies on its digit's chart, in atlas coordinates. Skin just
@@ -76,6 +76,8 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
   // texels, which is what its layer relief is drawn in.
   float texelsP=max(length(sxP),length(syP))/ridgeScale;
   float footD=max(8.25*max(length(dx),length(dy))/(ridgeMM*vRidgeScale),.25*max(length(sxD),length(syD))/ridgeScale);
+  // A drawn print has wide lines, which hold up from as much further away.
+  float grown=ridgeBold>0.?0.:1.;footD/=max(1.,ridgeBold);
   float footprint=palm?texelsP:footD;
   float area=smoothstep(0.,.8,vRidgeCoverage);
   roughnessFactor=mix(roughnessFactor,max(.52,roughnessFactor),area*ridgeFinish);
@@ -109,7 +111,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
     // Ridges are never all one height. Broad patches stand a little taller
     // or lower, and the slim middle of a finger carries them lower than the
     // pad and the palm do.
-    float patchy=clamp(1.+.6*mottling+.3*vessels,.6,1.3);
+    float patchy=mix(1.,clamp(1.+.6*mottling+.3*vessels,.6,1.3),grown);
     // Ridges thin out toward a fold. On the palm the fold can come from
     // the layer slot; anywhere, from a layer that raised whorlValley. The
     // nearer the fold, the less of each ridge still stands: first its
@@ -131,7 +133,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
     float cover=min(1.,max(0.,onD)+max(0.,onP));
     float crest=.5;
     // Seen from near a ridge is no round tube. It is broad and flat on top, and the furrow beside it narrow and steep.
-    float close=1.-smoothstep(.14,.75,footprint);
+    float close=grown*(1.-smoothstep(.14,.75,footprint));
     vec2 climb=vec2(0.);
     vec2 slope=vec2(0.);
     if(onD>0.){
@@ -180,7 +182,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       // Fade before the ridges alias, and flatten them inside folds.
       vec2 turn=q.yz*k;
       float cycles=length(vec2(dot(turn,sxP),dot(turn,syP)))/6.2831853;
-      float sharp=(1.-smoothstep(.2,.45,cycles))*fadeP*share*whorlStand(worn,r.x);
+      float sharp=grown*(1.-smoothstep(.2,.45,cycles))*fadeP*share*whorlStand(worn,r.x);
       // Skin that carries little weight has shallower ridges: the inner
       // arch of a sole, the outer base of a thumb. A part says where.
       vec2 rest=(chart*100.-vec2(50.,10.)-ridgeRest.xy)*ridgeRest.zw;
@@ -197,7 +199,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       lean+=drawn*abs(drawn)*.11*layer*-min(0.,vRidge.w)*fadeP;
       climb+=vec2(dot(lean,sxP),dot(lean,syP));
     }
-    float fine=1.-smoothstep(.14,.6,footprint);
+    float fine=grown*(1.-smoothstep(.14,.6,footprint));
     float grain=0.;
     if(fine>.001){
       float freq=(palm?16.:7.)/ridgeScale;
@@ -265,7 +267,7 @@ uniform highp sampler2D ridgeEndAt,ridgeEnds;
 // light, while the gloss on top still follows every ridge. whorlDiffuse
 // swaps the direct diffuse light for one lit by the normal with part of
 // the ridges taken back out, per channel. Relief from other layers stays.
-uniform float ridgeScatter,ridgeThick,ridgeTall;
+uniform float ridgeScatter,ridgeThick,ridgeTall,ridgeBold;
 #define WHORL_RIDGE_DELTA 1
 vec3 whorlRidgeDelta;
 vec3 whorlDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
@@ -409,7 +411,7 @@ async function inWorker(job){
 // side are solved from the mesh itself: pass whorl-solve's solve function
 // as `solve`, or have the package where a bare import can find it.
 export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
-  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=2,height:stand=1.25,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow}={}){
+  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=2,height:stand=1.25,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow,rings=0}={}){
   const {geometry:g,material:m}=mesh
   // A print ID fills in whatever was not given outright.
   const named=print==null?{}:parsePrint(print)
@@ -419,6 +421,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
     throw Error('Use an unbound Three.js mesh, Standard or Physical material and valid settings')
   if(!(thickness>=0&&thickness<=3))throw RangeError('thickness must be 0 to 3')
   if(!(stand>=0&&stand<=1.5))throw RangeError('height must be 0 to 1.5')
+  if(rings&&!(rings>=3&&rings<=14))throw RangeError('rings must be 3 to 14, or 0 for ridges as they grow')
   const tall={value:stand}
   readLayer(palmLayer,8)
   if(!g.attributes.normal)g.computeVertexNormals()
@@ -459,7 +462,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   ridgeSpacing=spacingFor(ridgeSpacing,Math.sqrt(profile.width*profile.palm))
   // How many ridges start and stop on the way, and how much they wander, as a multiple of the usual.
   if(flow){const {ends=1,wander=1}=flow;if(!(ends>=0&&ends<=2&&wander>=0&&wander<=2))throw RangeError('flow.ends and flow.wander must be 0 to 2');flow={ends,wander}}
-  Object.assign(profile,{patterns,ridgeSpacing,printSeed,flow})
+  Object.assign(profile,{patterns,ridgeSpacing,printSeed,flow,rings})
   const tiles=digits.length>5?3:2
   // Every digit at once, each in a worker of its own, then the hand put together.
   const grown=await Promise.all(digits.map(d=>inWorker({side,profile,digits:[d],resolution,rows:tiles,alone:true})))
@@ -503,7 +506,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     Object.assign(shader.uniforms,{ridgeAtlas:{value:atlas},ridgeCells:{value:cells},ridgePalm:{value:palmMap},ridgeEndAt:{value:endAt},ridgeEnds:{value:ends},
-      ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgeThick:{value:thickness},ridgeTall:tall,ridgePalmBox:{value:new Vector3(...palm.box)},
+      ridgeMM:{value:unitsPerMM},ridgeScale:{value:resolution},ridgeFinish:{value:finish},ridgeSmooth:{value:smooth},ridgeScatter:{value:scatter},ridgeThick:{value:thickness},ridgeTall:tall,ridgeBold:{value:rings?info.reduce((s,i)=>s+i.pitch,0)/info.length/OF_LIFE:0},ridgePalmBox:{value:new Vector3(...palm.box)},
       ridgeRest:{value:easy?new Vector4(easy.at[0],easy.at[1],1/easy.size[0],1/easy.size[1]):new Vector4(0,0,1,1)},ridgeEase:{value:easy?easy.ease:0},
       ridgeTaper:{value:sink?new Vector3(sink.from,sink.to,sink.keep):new Vector3(-100,-200,1)},ridgeGrowth:growth,ridgePalmX:{value:palmX},ridgePalmY:{value:palmY},
       ridgeDigits:{value:new Vector2(...PARTS[part].region.digits.slice(1))}})

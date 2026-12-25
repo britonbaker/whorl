@@ -1,6 +1,6 @@
 // Runs inside the map worker and, for palm layers, on the main thread.
 // No Three.js here.
-import {atlas,grow,palmField} from './pads.js'
+import {atlas,grow,palmField,OF_LIFE} from './pads.js'
 import {grainTile} from './grain.js'
 
 // The atlas is three tiles wide. Digits take a tile each; the palm takes
@@ -50,7 +50,7 @@ export function packPalm(packed,width,layer){
 
 const tileAt=(map,slot,row)=>{const wide=map.image.width,tile=wide/3;return (Math.floor(slot/3)*tile*8/7+row)*wide+slot%3*tile}
 function growAlone(map,{side,digits,profile}){
-  const info=grow(map,{side,digits,profile}),tile=map.image.width/3,high=tile*8/7,pixels=new Uint8Array(tile*high)
+  const info=grow(map,{side,digits,profile}),tile=map.image.width/3,high=tile*8/7,pixels=new map.image.data.constructor(tile*high)
   const [[slot,at]]=Object.entries(map.userData.fields)
   for(let y=0;y<high;y++){const o=tileAt(map,+slot,y);pixels.set(map.image.data.subarray(o,o+tile),y*tile)}
   return {slot:+slot,pixels,at,info:info[0]}
@@ -69,19 +69,22 @@ function gather(map,grown){
 // the order of `digits`. The result is the same to the byte.
 export function prepare(field){
   const {side,digits,profile,resolution=1,palmLayer,grown,alone}=field
-  const map=atlas(resolution,field.rows??(digits.length>5?3:2))
+  const map=atlas(resolution,field.rows??(digits.length>5?3:2),profile.rings?Float32Array:Uint8Array)
   if(alone)return growAlone(map,field)
   const info=grown?gather(map,grown):grow(map,{side,digits,profile})
   const {data,width,height}=map.image
   const {tile,row,col}=palmTile(width)
   const packed=new Uint8Array(width*height*4)
   const grain=grainTile(),h=new Float32Array(width*height)
+  // A drawn print stands as much higher as its lines are wider, and has no grain of its own.
+  const taller=[];if(profile.rings)digits.forEach((b,i)=>taller[b.slot??b.d]=info[i].pitch/OF_LIFE)
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     if(x>=col&&y>=row&&y<row+tile)continue
     const i=x+width*y,r=data[i]/255
     const g=grain[((Math.floor(y/resolution)&511)*512)+(Math.floor(x/resolution)&511)]
     const v=r+.37*(r*r*(3-2*r)-r)
-    h[i]=(.043+.018*(g/255-.5))*(v-.5)+.017*(g/255-.55)
+    const drawn=taller.length?taller[3*Math.floor(y/(tile*8/7))+Math.floor(x/tile)]??1:0
+    h[i]=drawn?.043*drawn*(v-.5):(.043+.018*(g/255-.5))*(v-.5)+.017*(g/255-.55)
     packed[4*i]=data[i];packed[4*i+1]=g
   }
   for(let i=width+1;i<h.length-width-1;i++){
@@ -89,5 +92,5 @@ export function prepare(field){
     packed[4*i+3]=encode(.5*(h[i+width]-h[i-width]))
   }
   packPalm(packed,width,palmLayer)
-  return {width,height,packed,palm:palmField(side,profile,map.userData.fields),info}
+  return {width,height,packed,palm:palmField(side,profile.rings?{...profile,join:[],rings:0}:profile,profile.rings?{}:map.userData.fields),info}
 }

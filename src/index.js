@@ -35,9 +35,15 @@ export {findHands} from './character.js'
 //
 // `print` says whose hands these are. Left out, the character gets prints of
 // its own, worked out from its name and shape, so they are the same next time.
+// One wide shallow fold, the same all the way along.
+const soft=(depth,width,{at=0,back=0,...more}={})=>({lines:[[at,depth,width,0,0]],...(back===undefined?{}:{back}),...more})
 const LOOKS={
   real:{ridges:{},creases:{},skin:{}},
-  stylized:{ridges:{ridgeSpacing:1.9,height:1,thickness:1.5,scatter:.35,finish:.5},creases:{fine:0,depth:.32,folds:1,tone:1},skin:false}
+  // As an animated film would draw it: a few clean lines on each fingertip and bare skin elsewhere, one soft fold at each joint, and light that goes a little way into the skin.
+  stylized:{ridges:{rings:6,height:1,thickness:1.2,scatter:.5,finish:.3},
+    creases:{fine:0,depth:.3,folds:1.6,tone:.35,size:160,knuckles:false,styles:{tip:soft(.5,2.4,{at:-3,girth:.9,shift:.07}),thumbtip:soft(.5,2.4,{at:-1,girth:.9}),middle:soft(.6,2.6),base:soft(.6,2.8,{girth:1.12,back:undefined}),thumb:soft(.5,2.6,{girth:1.15}),
+      wrist:{lines:[[2.5,.17,1.6,0,0]],gain:4,wrap:[.75,1.35],reach:12,part:[.22,.29,.3],taper:[.22,.17,.17,.6,1],cleft:0,round:false,end:[0,1.4]}}},
+    skin:{preset:'cartoon',glow:.55,redness:.35,shine:.35,depth:0}}
 }
 export async function addWhorl(object,options={}){
   checkOptions(options);checkColor('color',options.color,Color);checkColor('palm',options.palm,Color)
@@ -145,10 +151,14 @@ function guard(m,host,hand){
 async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,color,palm,style=mesh.material.isMeshToonMaterial?'stylized':'real',ridges,creases,tone={},skin,nails},notes){
   if(Array.isArray(mesh.material))throw Error('Whorl needs one material on '+(mesh.name||'the hand')+', and it has '+mesh.material.length+'. Give the hand a mesh and material of its own.')
   const base=LOOKS[style],years=age==null?null:forAge(age),look=!years?base:{
-    ridges:{...base.ridges,...years.ridges,ridgeSpacing:(base.ridges.ridgeSpacing??1)*years.ridges.ridgeSpacing},
+    ridges:{...base.ridges,...years.ridges,ridgeSpacing:base.ridges.rings?1:(base.ridges.ridgeSpacing??1)*years.ridges.ridgeSpacing},
     creases:{...base.creases,depth:(base.creases.depth??DEPTH)*years.creases.depth},skin:base.skin&&{...base.skin,...years.skin}},mix=(a,b)=>b===false?false:b==null||b===true?(a===false&&b===true?{}:a):{...a,...b}
+  // Whoever asks for a spacing wants ridges that are grown, not drawn.
+  const asksSkin=skin,grows=ridges?.ridgeSpacing!=null&&ridges.rings==null
   // The other layers find their way by the ridges, so without them the ridges are laid flat.
-  ridges=ridges===false?{...look.ridges,height:0,thickness:0}:mix(look.ridges,ridges);creases=mix(look.creases,creases);skin=mix(look.skin,skin)
+  ridges=ridges===false?{...look.ridges,height:0,thickness:0}:mix(look.ridges,ridges);if(grows)ridges={...ridges,rings:0};creases=mix(look.creases,creases);skin=mix(look.skin,skin)
+  // A toon material has no soft light for the skin to work with.
+  if(mesh.material.isMeshToonMaterial&&style==='stylized'&&!asked(asksSkin))skin=false
   const was=mesh.material;let drawn=was.isMeshToonMaterial?toon(was):null;const as=f=>drawn?drawn.as(f):f()
   if(!drawn&&!mesh.material.isMeshStandardMaterial)throw Error('Whorl needs a MeshStandardMaterial, MeshPhysicalMaterial or MeshToonMaterial on '+(mesh.name||'the hand')+', which has a '+(mesh.material?.type??'missing material')+'. Convert it: mesh.material = new MeshStandardMaterial({color, map, normalMap})')
   const marks=landmarks?(landmarks.tips?fromTips(landmarks,side):landmarks):mesh.isSkinnedMesh?rigLandmarks(mesh,side):null
