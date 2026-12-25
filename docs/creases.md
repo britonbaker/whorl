@@ -109,7 +109,7 @@ creases.update()      // follow the pose exactly
 creases.update(dt)    // or pass seconds since the last call: skin closes quickly and lets go slowly
 ```
 
-It needs no knowledge of the rig. At bind time it picks pairs of skin points on either side of each crease, and `update` reads how far they have come together through skinning and morph targets (`mesh.getVertexPosition`): about 50 points on the CPU per call. Finger and thumb creases get up to 2.5 times deeper and a third wider, the wrist creases up to five times deeper, the palm folds up to 2.3 times. A closed crease also darkens a little where its banks meet (`shade`). Knuckle wrinkles pull flat as the joint bends. `creases.loads` reports the current values, 0 to 1.
+It needs no knowledge of the rig. At bind time it picks pairs of skin points on either side of each crease, and `update` reads how far they have come together through skinning and morph targets (`mesh.getVertexPosition`): about 50 points on the CPU per call. Finger and thumb creases get up to one and a half times deeper (more with lower `folds`: they start fainter) and a third wider, the wrist creases up to five times deeper, the palm folds up to 2.3 times. A closed crease also darkens a little where its banks meet (`shade`). Knuckle wrinkles pull flat as the joint bends. `creases.loads` reports the current values, 0 to 1.
 
 ## What you get
 
@@ -132,7 +132,7 @@ A seed picks a person first, `palmTraits(seed)`, and the palm is drawn from that
 - **Lesser creases and fine lines:** how many, and how busy the palm is, with the occasional extra line some people have (under the ring finger, across the heel toward the little finger, an arc above the heart line).
 - **Rare forms, only with `rare: true`:** a single transverse fold where heart and head lines merge (about 1.5% of seeds; reported in roughly 1–4% of people, more in some populations), and a Sydney line, a head line running right across the palm (6% of seeds; reported from a few per cent to about one in ten).
 
-Seed `0` is the reference palm. The left and right hands with one seed are one person's. Turning `rare` on changes only the seeds that land on a rare form. `palmTraits(seed, {rare})` returns the person without drawing the palm, and `layer.folds.traits` has the person a palm was drawn from.
+Seed `0` is the reference palm. The left and right hands with one seed are one person's. `addWhorl` gives the left hand the next seed, so its two palms differ; `creases: {seed: 7}` gives both the same person's. Turning `rare` on changes only the seeds that land on a rare form. `palmTraits(seed, {rare})` returns the person without drawing the palm, and `layer.folds.traits` has the person a palm was drawn from.
 
 ## A mesh with its creases sculpted in
 
