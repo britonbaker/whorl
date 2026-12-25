@@ -15,6 +15,9 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   const {position,normal}=geometry.attributes
   if(!normal||!position||!(unitsPerMM>0))throw TypeError('Expected positions, normals and positive unitsPerMM')
   const scale=p=>point(p).divideScalar(unitsPerMM)
+  // Every point and normal once, as plain numbers: asked of the mesh one at a time, for every finger again, they took most of the time.
+  const count=position.count,mm=1/unitsPerMM,PTS=new Float64Array(3*count),NRM=new Float64Array(3*count),v3=new Vector3()
+  for(let i=0,k=0;i<count;i++,k+=3){v3.fromBufferAttribute(position,i);PTS[k]=v3.x*mm;PTS[k+1]=v3.y*mm;PTS[k+2]=v3.z*mm;v3.fromBufferAttribute(normal,i);NRM[k]=v3.x;NRM[k+1]=v3.y;NRM[k+2]=v3.z}
   const wrist=scale(landmarks.wrist),face=point(landmarks.normal).normalize()
   const chains=landmarks.fingers.map(f=>f.map(scale))
   const last=chains.length-1-Number(!!landmarks.secondThumb)
@@ -43,14 +46,13 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     throw RangeError('Check palm normal, rest landmarks and unit scale')
   const profile={...(landmarks.secondThumb?{secondThumb:true}:{}),part,width,palm,size:185*palm,depth:width,wrist:Math.sqrt(width),digits:[],anatomy:{pads:1,knuckles:1}}
   function padSide(out,from,axis,length){
-    const side=axis.clone().cross(out),q=new Vector3(),ring=[]
+    const side=axis.clone().cross(out),ring=[]
     for(let i=0;i<position.count;i++){
       if(!include(i))continue
-      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(from)
-      const t=q.dot(axis)
+      const qx=PTS[3*i]-from.x,qy=PTS[3*i+1]-from.y,qz=PTS[3*i+2]-from.z,t=qx*axis.x+qy*axis.y+qz*axis.z
       if(t<.45*length||t>.95*length)continue
-      const x=q.dot(side),y=q.dot(out)
-      if(Math.hypot(x,y)<16*Math.sqrt(width))ring.push([x,y])
+      const x=qx*side.x+qy*side.y+qz*side.z,y=qx*out.x+qy*out.y+qz*out.z
+      if(x*x+y*y<256*width)ring.push([x,y])
     }
     if(ring.length<18)return
     let best=Infinity,wide=0,turn=0
@@ -83,10 +85,9 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     let ring=[];const near=[],q=new Vector3()
     for(let i=0;i<position.count;i++){
       if(!include(i))continue
-      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
-      const z=q.dot(axis)
+      const qx=PTS[3*i]-dip.x,qy=PTS[3*i+1]-dip.y,qz=PTS[3*i+2]-dip.z,z=qx*axis.x+qy*axis.y+qz*axis.z
       if(z<0||z>shaft*.45)continue
-      const x=q.dot(lateral),y=q.dot(outward)
+      const x=qx*lateral.x+qy*lateral.y+qz*lateral.z,y=qx*outward.x+qy*outward.y+qz*outward.z
       const far=Math.hypot(x,y);if(far<14*R)ring.push([x,y])
       if(far<40*R)near.push([x,y,far])
     }
@@ -124,9 +125,8 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     let top=0
     for(let i=0;i<position.count;i++){
       if(!include(i))continue
-      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
-      const t=q.dot(axis)
-      if(t>top&&t<len+16*R&&Math.hypot(q.dot(lateral),q.dot(outward))<5*R)top=t
+      const qx=PTS[3*i]-dip.x,qy=PTS[3*i+1]-dip.y,qz=PTS[3*i+2]-dip.z,t=qx*axis.x+qy*axis.y+qz*axis.z
+      if(t>top&&t<len+16*R&&Math.hypot(qx*lateral.x+qy*lateral.y+qz*lateral.z,qx*outward.x+qy*outward.y+qz*outward.z)<5*R)top=t
     }
     if(top>len){
       b.len=clamp(len+top-(p.end+p.cap),.85*len,1.5*len)
@@ -140,10 +140,11 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     let turned=0,much=0;const under=[],round=[]
     for(let i=0;i<position.count;i++){
       if(!include(i))continue
-      q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
-      const x=q.dot(lateral),y=q.dot(outward)
-      if(q.dot(axis)<.75*top||Math.abs(x)>8*R||y>0||y<-8.5*R)continue
-      q.fromBufferAttribute(normal,i)
+      const qx=PTS[3*i]-dip.x,qy=PTS[3*i+1]-dip.y,qz=PTS[3*i+2]-dip.z
+      if(qx*axis.x+qy*axis.y+qz*axis.z<.75*top)continue
+      const x=qx*lateral.x+qy*lateral.y+qz*lateral.z,y=qx*outward.x+qy*outward.y+qz*outward.z
+      if(Math.abs(x)>8*R||y>0||y<-8.5*R)continue
+      q.set(NRM[3*i],NRM[3*i+1],NRM[3*i+2])
       const up=q.dot(outward)
       // One broken point in a model must not spoil the average for the finger.
       if(!Number.isFinite(x+y+up))continue
@@ -158,8 +159,8 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       let lo=0,hi=0
       for(let i=0;i<position.count;i++){
         if(!include(i))continue
-        q.fromBufferAttribute(position,i).divideScalar(unitsPerMM).sub(dip)
-        const t=q.dot(axis),y=q.dot(outward);if(t<from||t>to||Math.abs(q.dot(lateral))>2.5*R||Math.abs(y)>14*R)continue
+        const qx=PTS[3*i]-dip.x,qy=PTS[3*i+1]-dip.y,qz=PTS[3*i+2]-dip.z,t=qx*axis.x+qy*axis.y+qz*axis.z;if(t<from||t>to)continue
+        const y=qx*outward.x+qy*outward.y+qz*outward.z;if(Math.abs(qx*lateral.x+qy*lateral.y+qz*lateral.z)>2.5*R||Math.abs(y)>14*R)continue
         lo=Math.min(lo,y);hi=Math.max(hi,y)
       }
       return hi-lo
@@ -188,14 +189,16 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   profile.shafts=pads.filter(f=>!f.lone).map(f=>f.chain.map(flat))
   // How far a point is from a digit's line. `away` is left pointing from
   // the line to the point.
-  const ab=new Vector3(),ap=new Vector3(),away=new Vector3()
+  const away=new Vector3(),lines=new Map()
   const reach=(p,chain)=>{
+    let l=lines.get(chain)
+    if(!l){l=[];for(let s=0;s<chain.length-1;s++){const a=chain[s],b=chain[s+1],x=b.x-a.x,y=b.y-a.y,z=b.z-a.z;l.push(a.x,a.y,a.z,x,y,z,x*x+y*y+z*z)}lines.set(chain,l)}
     let best=Infinity
-    for(let s=0;s<chain.length-1;s++){
-      ab.subVectors(chain[s+1],chain[s]);ap.subVectors(p,chain[s])
-      const t=clamp(ap.dot(ab)/ab.lengthSq(),0,1)
-      const far=ap.addScaledVector(ab,-t).length()
-      if(far<best){best=far;away.copy(ap)}
+    for(let k=0;k<l.length;k+=7){
+      const bx=l[k+3],by=l[k+4],bz=l[k+5];let x=p.x-l[k],y=p.y-l[k+1],z=p.z-l[k+2]
+      const t=clamp((x*bx+y*by+z*bz)/l[k+6],0,1);x+=bx*-t;y+=by*-t;z+=bz*-t
+      const far=Math.sqrt(x*x+y*y+z*z)
+      if(far<best){best=far;away.x=x;away.y=y;away.z=z}
     }
     return best
   }
@@ -213,6 +216,7 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
   // How much of the palm chart lies on a point: [u, v, weight]. `down` is
   // where, in segments below the last joint, a finger's part of it starts
   // and where it is whole.
+  const NOTHING=[0,0,0]
   const onPalm=(v,n)=>{
     q.copy(v).sub(wrist)
     const x=(q.dot(across)-offset)/width,y=q.dot(forward)/palm
@@ -220,32 +224,35 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
     // Ease the front cutoff on the thumb side, keeping the dorsal guard.
     const lift=G.lift??[0,0,0,0,0,0]
     const mound=G.lift?ramp(lift[0],lift[1],landmarks.secondThumb?Math.abs(x):-x)*ramp(lift[2],lift[3],y):0
-    const z=q.dot(face)/width
+    const z=q.dot(face)/width,facing=n.dot(face)
+    // Whatever is multiplied by nothing need not be worked out.
+    const ends=ramp(G.root[0],G.root[1],y),behind=ramp(G.back[0],G.back[1],z),before=ramp(G.front[0]+lift[4]*mound,G.front[1]+lift[5]*mound,z)
+    if(ends===0||behind===0||before===0)return NOTHING
+    const turned=ramp(-.05,.62,facing)
     // Fingers: within reach of a finger's line, up to its pad chart.
     let finger=0
-    if(y>G.digits[0])for(const {lone,dip,axis,chain,p} of pads){
+    if(y>G.digits[0]&&turned>0)for(const {lone,dip,axis,chain,p} of pads){
       if(lone)continue
       const t=q.copy(v).sub(dip).dot(axis)
       // The joint centres lie toward the back of the finger, and the
       // lowest segment is the thickest: allow for both.
-      finger=Math.max(finger,ramp(19,14,reach(v,chain)/p.R)*ramp(HAND_OVER[0]*p.shaft,HAND_OVER[2]*p.shaft,t))
+      const much=ramp(HAND_OVER[0]*p.shaft,HAND_OVER[2]*p.shaft,t);if(much>finger)finger=Math.max(finger,ramp(19,14,reach(v,chain)/p.R)*much)
     }
     // The palm proper has its edges and the back of the hand to stop it,
     // so a steep slope inside it, as on the thumb mound, still counts.
     // A finger is round and has only its facing to end the chart. The
     // shader wears the ridges down across that band, so it is a wide one.
-    const facing=n.dot(face)
     const region=Math.max(ramp(G.side[0],G.side[1],Math.abs(x))*ramp(G.top[0],G.top[1],y)*ramp(.02,.22,facing),
-      finger*ramp(G.digits[1],G.digits[2],y)*ramp(-.05,.62,facing))
+      finger*ramp(G.digits[1],G.digits[2],y)*turned)
     // Z is measured from the wrist joint, which sits well inside the arm:
     // the pads of the palm stand some way in front of it.
-    return [.5+x*.01,.1+y*.01,ramp(G.root[0],G.root[1],y)*region*ramp(G.back[0],G.back[1],z)*ramp(G.front[0]+lift[4]*mound,G.front[1]+lift[5]*mound,z)]
+    return [.5+x*.01,.1+y*.01,ends*region*behind*before]
   }
   for(let i=0;i<position.count;i++){
     if(!include(i))continue
-    v.fromBufferAttribute(position,i).divideScalar(unitsPerMM)
+    v.set(PTS[3*i],PTS[3*i+1],PTS[3*i+2])
     if(v.distanceToSquared(wrist)>(palm*G.far)**2)continue
-    n.fromBufferAttribute(normal,i).normalize()
+    n.set(NRM[3*i],NRM[3*i+1],NRM[3*i+2]).normalize()
     // Skin belongs to the digit whose surface it lies nearest: the distance
     // to the digit's line, less its thickness. Where digits touch, that is
     // a close call, and the skin's facing settles it: skin faces straight
