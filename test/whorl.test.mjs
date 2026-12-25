@@ -28,7 +28,8 @@ test('one call lays every layer, and takes them all off',async t=>{
 test('growth reaches every layer, and leaves the settings alone',async t=>{
   workers(t);const w=await addWhorl(hand(),{...where,skin:{freckles:.4}}),h=w.hands[0]
   for(const v of [.5,0,1]){w.growth=v;assert.deepEqual([w.growth,h.ridges.growth,h.creases.growth,h.skin.growth],[v,v,v,v]);assert.equal(h.skin.freckles,.4)}
-  assert.throws(()=>{w.growth=2},RangeError);w.dispose()
+  for(const [v,is] of [[-.02,0],[1.1,1]]){w.growth=v;assert.deepEqual([w.growth,h.creases.growth,h.skin.growth],[is,is,is])}
+  for(const bad of [2,50,-1,NaN,'1'])assert.throws(()=>{w.growth=bad},RangeError);w.dispose()
 })
 test('stylized is bolder and plainer, and an option given by name wins',async t=>{
   workers(t);const a=await addWhorl(hand(),{...where,style:'stylized'}),b=await addWhorl(hand(),{...where,style:'stylized',skin:{age:.8},ridges:{ridgeSpacing:1}})

@@ -70,7 +70,8 @@ export async function addWhorl(object,options={}){
     get notes(){return [...new Set([...notes,...hands.flatMap(h=>[h.skipped,h.skin?.skipped&&'Skin left off the '+h.side+' hand: '+h.skin.skipped+'.',h.nails?.skipped&&'Nails left off the '+h.side+' hand: '+h.nails.skipped+'.'].filter(Boolean))])]},
     // 0 bare skin to 1 whole.
     get growth(){return hands[0].ridges.growth},
-    set growth(v){for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v;if(h.nails)h.nails.growth=v}},
+    // An animation may step a little past either end. Farther off is a mistake, like 50 for half.
+    set growth(v){if(typeof v!=='number'||!(v>=-.5&&v<=1.5))throw RangeError('growth must be a number from 0 to 1');v=Math.min(1,Math.max(0,v));for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v;if(h.nails)h.nails.growth=v}},
     // After posing: folds deepen as the hand closes, and skin draws smooth over the knuckles. Optional.
     update(dt){for(const h of hands){h.creases?.update(dt);h.skin?.update()}},
     // Into ordinary textures: from here on the hands are plain meshes with plain materials, to save as a GLB, to clone, or to
