@@ -35,7 +35,7 @@ uniform vec4 skinMarks;
 // How this person's color differs: x redder joints, y yellower between, z how blotchy, w a number of their own.
 uniform vec4 skinOwn;uniform float skinShine,skinGrown;
 float skinSoft(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(12.99,78.23)),dot(i+vec2(1.,0.),vec2(12.99,78.23)),dot(i+vec2(0.,1.),vec2(12.99,78.23)),dot(i+1.,vec2(12.99,78.23))))*43758.55);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}
-varying vec4 vSkinChart;varying vec4 vSkinField;varying float vSkinScale;varying vec4 vSkinJoint;varying float vSkinBend;
+varying vec4 vSkinChart;varying vec4 vSkinField;varying float vSkinScale;varying vec4 vSkinJoint;varying float vSkinBend;varying float vSkinRoot;
 vec3 skinDelta=vec3(0.);
 // Spots of pigment about "cell" mm apart at their thickest. How dark, 0 to 1.
 // Each has a soft, uneven edge and is mottled inside.
@@ -163,7 +163,9 @@ const fragment=`{
   float sides=1.-smoothstep(.4,.68,vSkinField.x),tint=cover*sides;flesh*=sides;
   // Light spreads a few millimetres, which is far round a finger and a little way round the hand.
   skinPale=smoothstep(.05,.42,dot(diffuseColor.rgb,vec3(.21,.72,.07)));
-  skinThick=mix(27.,15.,min(1.,digit))*(1.-.2*ends);skinWrap=skinLook2.x*mix(.55,1.,skinPale)*mix(vec3(.24,.09,.05),vec3(.55,.2,.11),digit);
+  // The mound of the thumb is no finger: taken for one, it shone red like a bruise.
+  float slim=digit*(1.-vSkinRoot);
+  skinThick=mix(27.,15.,slim)*(1.-.2*ends);skinWrap=skinLook2.x*mix(.55,1.,skinPale)*mix(vec3(.24,.09,.05),vec3(.55,.2,.11),slim);
   // The ridged side is the oiliest: sweat has no hair to run down.
   // From further off the ridges are too small to draw, and scatter it wide.
   skinOil=skinOn*skinLook2.y*.5;skinOilWide=.022+.24*smoothstep(.02,.3,foot);
@@ -260,7 +262,7 @@ const fragment=`{
       float far=length(at)*mix(kind<.5?.5:.72,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.42:.55)+.2*mine,.4+.9*mine,pale)*(kind>1.5?mix(1.05,.6,pale):kind>.5?mix(1.2,1.,pale):1.)*(1.-.4*fair)*vSkinJoint.w;
       if(kind<.5)rim=smoothstep(.9,1.6,far)*(1.-smoothstep(1.8,3.,far))*vSkinJoint.w;
     }
-    float blood=skinMarks.z*skinOwn.x*(.3*oval*(1.+.4*mottle)+.34*digit*(.75+uneven)+.45*ends+.75*cloud*skinOwn.z+.22*mottle*skinOwn.z);
+    float blood=skinMarks.z*skinOwn.x*(.3*oval*(1.+.4*mottle)+.34*slim*(.75+uneven)+.45*ends+.75*cloud*skinOwn.z+.22*mottle*skinOwn.z);
     // On very light skin yellow, or a greenish vein, soon looks like a bruise.
     float sallow=skinOwn.y*(1.-.85*fair)*(.55*gap+.4*rim+.35*max(0.,-cloud))*(1.-digit)*(1.-oval);
     shift+=blood*mix(vec3(-.05,-.1,-.08),vec3(-.17,-.43,-.36),pale)+sallow*mix(vec3(.05,.03,-.06),vec3(-.03,-.085,-.2),pale)*min(1.5,2.*skinMarks.z);
@@ -483,7 +485,7 @@ async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,fr
   const {chart,field,knuckles,area}=laid,A=new BufferAttribute(chart,4),B=new BufferAttribute(field,4)
   g.setAttribute('skinChart',A);g.setAttribute('skinField',B)
   // Depths in millimetres: lines across, slanting lines, finest lines, pores.
-  const deep={value:new Vector4()},ink={value:0},fold={value:1},grown={value:1},J=knuckles.length,joints=knuckles.flatMap((j,i)=>[new Vector4(...j.at,j.kind+4*i),new Vector4(...j.run,0),new Vector4(...j.side,0)]),shift={value:new Vector2(rnd()*NET.mm,rnd()*NET.mm)}
+  const deep={value:new Vector4()},ink={value:0},fold={value:1},grown={value:1},J=knuckles.length,joints=knuckles.flatMap((j,i)=>[new Vector4(...j.at,j.kind+4*i),new Vector4(...j.run,0),new Vector4(...j.side,i===0||(hand.landmarks.secondThumb&&i===J-2)?1:0)]),shift={value:new Vector2(rnd()*NET.mm,rnd()*NET.mm)}
   // What this seed makes of the settings: the same ones never give two people the same skin.
   const own=[0,0,0,0,0,0].map(()=>rnd()-.5),skinLook={value:new Vector4()},skinOwn={value:new Vector4(1+.5*(rnd()-.5),1+.8*(rnd()-.5),1+.7*(rnd()-.5),rnd()*97)},skinMarks={value:new Vector4()},skinShine={value:0},skinLook2={value:new Vector3(1,1,1)},skinGrown={value:0},ease=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
   const spotted=()=>look.spots??Math.min(1,ease(.55,1,Math.min(1,Math.max(0,look.age+.08*own[0])))*(.7+.6*(own[3]+.5)))
@@ -501,10 +503,12 @@ async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,fr
     prev.call(this,s,r)
     const full=roomFor(s,r);if(full){if(!skin.skipped)console.warn('whorl-skin left '+(mesh.name||'a hand')+' as it was: '+full);skin.skipped=full;return}
     Object.assign(s.uniforms,{skinNet:{value:net.t},skinMM:{value:hand.unitsPerMM},skinShift:shift,skinDeep:deep,skinInk:ink,skinFold:fold,skinGrowth:grown,skinJoints:{value:joints},skinLook,skinMarks,skinShine,skinGrown,skinOwn,skinLook2})
-    s.vertexShader='uniform float skinMM;uniform vec4 skinJoints['+3*J+'];varying vec4 vSkinJoint;varying float vSkinBend;attribute vec4 skinChart;attribute vec4 skinField;varying vec4 vSkinChart;varying vec4 vSkinField;varying float vSkinScale;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    s.vertexShader='uniform float skinMM;uniform vec4 skinJoints['+3*J+'];varying vec4 vSkinJoint;varying float vSkinBend;varying float vSkinRoot;attribute vec4 skinChart;attribute vec4 skinField;varying vec4 vSkinChart;varying vec4 vSkinField;varying float vSkinScale;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 vSkinChart=skinChart;// A mesh that shares this material but was never bound reads all zeros, and shows no skin.
 vSkinField=vec4(skinField.xyz,skinChart==vec4(0.)?-2.:skinField.w<1.?skinField.w:.5);
-{vSkinJoint=vec4(0.);vSkinBend=0.;float near_=1.e9,next_=1.e9;for(int i=0;i<${J};i++){vec3 d_=position/skinMM-skinJoints[3*i].xyz;float l_=dot(d_,d_);if(l_<near_){next_=near_;near_=l_;vSkinJoint=vec4(dot(d_,skinJoints[3*i+1].xyz),dot(d_,skinJoints[3*i+2].xyz),skinJoints[3*i].w,0.);vSkinBend=skinJoints[3*i+1].w;}else next_=min(next_,l_);}
+{vSkinJoint=vec4(0.);vSkinBend=0.;vSkinRoot=0.;float near_=1.e9,next_=1.e9;for(int i=0;i<${J};i++){vec3 d_=position/skinMM-skinJoints[3*i].xyz;float l_=dot(d_,d_);if(l_<near_){next_=near_;near_=l_;vSkinJoint=vec4(dot(d_,skinJoints[3*i+1].xyz),dot(d_,skinJoints[3*i+2].xyz),skinJoints[3*i].w,0.);vSkinBend=skinJoints[3*i+1].w;}else next_=min(next_,l_);
+// The mound below the thumb's first joint: a digit by its bone, but as thick as the palm.
+if(skinJoints[3*i+2].w>.5){float a_=dot(d_,skinJoints[3*i+1].xyz);vSkinRoot=max(vSkinRoot,(1.-smoothstep(-24.,5.,a_))*(1.-smoothstep(26.,38.,sqrt(max(0.,l_-a_*a_)))));}}
 // Halfway between two joints neither has folds, so one never stops against the other.
 vSkinJoint.w=clamp((sqrt(next_)-sqrt(near_))/4.,0.,1.);}
 #ifdef USE_SKINNING

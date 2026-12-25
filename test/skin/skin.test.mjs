@@ -25,8 +25,8 @@ test('the shader keeps what other code relies on, within its limits',()=>{
   const t=readFileSync(new URL('../../src/skin/index.js',import.meta.url),'utf8'),head=t.slice(t.indexOf('const declarations='),t.indexOf('const fragment='))
   assert.equal(t.split('float bare=clamp(skinBare,0.,1.)*').length,2)
   assert.equal([...head.matchAll(/uniform sampler/g)].length,1);assert.match(head,/uniform sampler2D skinNet;/)
-  // Rows of varyings: three of four parts, and one for the two single numbers.
-  const v=[...head.matchAll(/varying (\w+) \w+;/g)].map(m=>m[1]).sort();assert.deepEqual(v,['float','float','vec4','vec4','vec4'])
+  // Rows of varyings: three of four parts, and one for the single numbers. A row holds four of those.
+  const v=[...head.matchAll(/varying (\w+) \w+;/g)].map(m=>m[1]).sort();assert.deepEqual(v,['float','float','float','vec4','vec4','vec4'])
 })
 const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js'),{MeshoptDecoder}=await import('three/addons/libs/meshopt_decoder.module.js'),{describeHand}=await import('../../src/skin/hand.js'),{layChart}=await import('../../src/skin/chart.js')
 globalThis.self??=globalThis
