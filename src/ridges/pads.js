@@ -563,13 +563,18 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
 const wide=(p,q,r)=>Math.pow(Math.pow(Math.abs(p),r)+Math.pow(Math.abs(q),r),1/r)
 export const OF_LIFE=.47 // what a real ridge measures, in millimeters: a drawn one stands as much higher as it is wider
 function drawn(p,id,K,pattern,rings,identity,extra){
- const TW=(W-1)*K,TH=(H-1)*K,out=new Float32Array(TW*TH),random=identity?stream(identity,id,extra):null,vary=(lo,hi)=>lo+(hi-lo)*(random?random():.5)
+ const TW=(W-1)*K,TH=(H-1)*K,out=new Float32Array(TW*TH),random=identity?stream(identity,id,extra):null,vary=(lo,hi)=>lo+(hi-lo)*(random?random():.5),dice=stream(identity+1,id,extra+7)
  const hand=(id<5?1:-1)*(pattern==='reverse'?-1:1),kind=pattern==='auto'?([1,4,7,8].includes(id)?'loop':'whorl'):pattern==='reverse'?'loop':pattern
  // The pad, from just past the last fold to where the end turns over.
  // On a short fat finger that is hardly any room, so there it reaches further down, past the fold.
  const hi=p.end+.62*p.cap,ax=1.12*7*p.R,lo=Math.max(-.6*p.shaft,Math.min(.1*p.len,hi-1.8*ax)),cy=(lo+hi)/2,ay=(hi-lo)/2,pitch=Math.min(ax,ay)/rings
  const x0=vary(-.1,.1)*ax,y0=cy+vary(-.12,.1)*ay,tilt=vary(-.22,.22),c=Math.cos(tilt),s=Math.sin(tilt),long=vary(.76,.9)
  const way=-hand*vary(.75,1.1),dx=Math.sin(way),dy=-Math.cos(way),tall=vary(.5,.75)*ay,start=vary(.35,.65)
+ // Nothing on skin is that even. The lines wander a little, swell and thin along their way, and here and there one stops or splits in two.
+ const waves=(n,long)=>{const w=Array.from({length:n},()=>{const t=TAU*dice(),k=TAU/(pitch*long*(.7+.8*dice()));return [k*Math.cos(t),k*Math.sin(t),TAU*dice()]});return (x,y)=>{let v=0;for(const [a,b,c] of w)v+=Math.sin(a*x+b*y+c);return v/Math.sqrt(n/2)}}
+ const sway=waves(5,7),shake=waves(6,2.6),swell=waves(6,3.4),fade=waves(5,5),breaks=[]
+ // A break is a point the lines wind round once, so that one more of them leaves than came. In pairs, which cancel from afar.
+ for(let i=0;i<Math.round(rings*.55);i++){const t=TAU*dice(),q=.3+.42*dice(),bx=q*ax*Math.cos(t),by=cy+q*ay*Math.sin(t),u=TAU*dice(),l=pitch*(2+2.5*dice());breaks.push([bx,by,1],[bx+l*Math.cos(u),by+l*Math.sin(u),-1])}
  for(let y=0;y<TH;y++)for(let x=0;x<TW;x++){
   const X=span*((x+.5)/TW-.5)*7*p.R,Y=p.total*(y+.5)/TH-p.start,far=wide(X/ax,(Y-cy)/ay,2.4)
   if(far>=1){out[y*TW+x]=127.5;continue}
@@ -578,8 +583,9 @@ function drawn(p,id,K,pattern,rings,identity,extra){
   if(kind==='whorl')turns=Math.hypot(a,b*long)/pitch-hand*Math.atan2(b*long,a)/TAU       // one line that winds outward
   else if(kind==='arch')turns=(b-tall*Math.exp(-((a/(.55*ax))**2))+.35*tall)/pitch
   else{const along=Math.max(0,a*dx+b*dy);turns=Math.hypot(a-along*dx,b-along*dy)/pitch+start} // round the end of a line that leaves to one side
-  const v=Math.cos(TAU*turns),edge=1-ramp(.8,1,far)
-  out[y*TW+x]=127.5+119*edge*Math.tanh(1.5*v)/Math.tanh(1.5)
+  turns+=.17*sway(X,Y)+.055*shake(X,Y);for(const [bx,by,way] of breaks)turns+=way*Math.atan2(Y-by,X-bx)/TAU
+  const v=Math.cos(TAU*turns)+.2*swell(X,Y),edge=(1-ramp(.72,1,far+.06*sway(X,Y)))*(1-.3*ramp(.2,1.6,fade(X,Y)))
+  out[y*TW+x]=127.5+119*edge*Math.max(-1,Math.min(1,Math.tanh(1.5*v)/Math.tanh(1.5)))
  }
  return {pixels:out,field:null,info:{digit:p.d,side:id<5?'left':'right',family:kind,pitch,pores:0,p10:pitch,median:pitch,p90:pitch,signature:kind+rings}}
 }

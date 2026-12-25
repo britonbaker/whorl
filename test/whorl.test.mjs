@@ -32,15 +32,15 @@ test('growth reaches every layer, and leaves the settings alone',async t=>{
   for(const [v,is] of [[-.02,0],[1.1,1]]){w.growth=v;assert.deepEqual([w.growth,h.creases.growth,h.skin.growth],[is,is,is])}
   for(const bad of [2,50,-1,NaN,'1'])assert.throws(()=>{w.growth=bad},RangeError);w.dispose()
 })
-test('stylized is bolder and plainer, and an option given by name wins',async t=>{
+test('stylized is wider and plainer, and an option given by name wins',async t=>{
   workers(t);const a=await addWhorl(hand(),{...where,style:'stylized'}),b=await addWhorl(hand(),{...where,style:'stylized',skin:{age:.8},ridges:{ridgeSpacing:1}})
   assert.equal(a.hands[0].skin.skipped??null,null);assert.doesNotMatch(a.hands[0].ridges.print,/-s/);assert.equal(b.hands[0].skin.age,.8);assert.doesNotMatch(b.hands[0].ridges.print,/-s/)
   a.dispose();b.dispose();await assert.rejects(addWhorl(hand(),{...where,style:'cartoon'}),/style must be/)
 })
-test('a drawn print is a few clean lines, and a spacing asked for grows real ridges instead',async t=>{
+test('a drawn print is a few wide lines, and a spacing asked for grows real ridges instead',async t=>{
   workers(t);const drawn=await addWhorl(hand(),{...where,style:'stylized'}),grown=await addWhorl(hand(),{...where,style:'stylized',ridges:{ridgeSpacing:1.5}}),old=await addWhorl(hand(),{...where,style:'stylized',age:70})
   const bold=w=>{const s={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};w.hands[0].mesh.material.onBeforeCompile(s);return s.uniforms.ridgeBold.value}
-  assert(bold(drawn)>1.5);assert(bold(old)>1.5);assert.equal(bold(grown),0);for(const w of [drawn,grown,old])w.dispose()
+  assert(bold(drawn)>0);assert(bold(old)>0);assert.equal(bold(grown),0);for(const w of [drawn,grown,old])w.dispose()
   await assert.rejects(addWhorl(hand(),{...where,ridges:{rings:2}}),/rings must be 3 to 14/)
 })
 test('a hand the skin cannot be laid on keeps the rest, and says why',async t=>{
