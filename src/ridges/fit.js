@@ -173,7 +173,10 @@ export function fitHand(geometry,landmarks,unitsPerMM=.001,include=()=>true,part
       const t=(k+.5)/16*top,w=Math.max(0,deep(t-top/32,t+top/32)-1.1*neck);all+=w;sum+=w*t
     }
     if(all>0&&sum/all<.9*b.len)b.heart=sum/all
-    b.lean=much>.5?clamp((p.h-turned/much)/R+.3,LEAN,2*LEAN):LEAN
+    // At most 2.2 times the usual. Further back than that (about 7.9) the
+    // planes that cut the cap ring round a point in front of where the ridges
+    // close, and a ring mark shows on open skin (slice, in pads.js).
+    b.lean=much>.5?clamp((p.h-turned/much)/R+.3,LEAN,2.2*LEAN):LEAN
     p=padShape(b,profile)
     digits.push(b)
     return {slot,d,lone,under:under.filter(([,x,y,up])=>round.some(o=>o[1]>y+.2&&Math.abs(o[0]-x)<1&&o[2]<up-.4)),dip,axis,outward,lateral,chain:[base,pip,dip],line:[base,pip,dip,dip.clone().addScaledVector(axis,p.len)],p}
