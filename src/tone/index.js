@@ -60,6 +60,30 @@ function reachTips(g,start,hand){
   }
 }
 
+// How much a point belongs to the front of the thumb, from the mound at its
+// root to its tip: all of it that looks out of the palm or towards the
+// fingers. No print says so, as bare skin lies between the thumb's and the palm's.
+function thumbFront(hand){
+  const mm=hand.unitsPerMM,[a,b,c]=hand.landmarks.fingers[0].map(v=>new Vector3(...v).divideScalar(mm))
+  const look=new Vector3(...hand.palm.normal).multiplyScalar(.82).addScaledVector(new Vector3(...hand.palm.across),.57)
+  const bones=[[a,b],[b,c]].map(([from,to])=>{const axis=to.clone().sub(from),length=axis.length();return {from,axis:axis.normalize(),length}})
+  const v=new Vector3(),near=new Vector3(),axis=new Vector3(),side=new Vector3()
+  return q=>{
+    let far=Infinity,t=0
+    bones.forEach(({from,axis,length},k)=>{
+      v.copy(q).divideScalar(mm).sub(from)
+      const s=Math.min(k?2.4:1,Math.max(0,v.dot(axis)/length)),off=v.addScaledVector(axis,-s*length).length()
+      if(off<far){far=off;t=k+s;near.copy(v)}
+    })
+    const on=smooth(0,.4,t)*(1-smooth(2.8,3.3,t)),reach=smooth(.8,1.2,t)
+    if(!on||!(far>0))return 0
+    axis.copy(bones[0].axis).lerp(bones[1].axis,reach).normalize();side.copy(look).projectOnPlane(axis).normalize()
+    // Beside the nail the brown comes further round.
+    const nail=.3*smooth(1.9,2.5,t)
+    return on*smooth(nail-.75,nail+.3,near.dot(side)/far)*(1-smooth(26-9*reach,34-10*reach,far))
+  }
+}
+
 // Smooth value noise over the hand, a few centimetres to a lump.
 function cloud(x,y,z,seed){
   const h=(i,j,k)=>{let n=Math.imul(i,374761393)^Math.imul(j,668265263)^Math.imul(k,1274126177)^Math.imul(seed+1,2246822519);n=Math.imul(n^n>>>13,1274126177);return ((n^n>>>16)>>>0)/4294967296-.5}
@@ -79,22 +103,23 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
   const closed=edgeDistance(g,Uint8Array.from(grown,v=>v>-8),mm)
   const d=edgeDistance(g,Uint8Array.from(closed,v=>v>8),mm),q=new Vector3(),r=new Vector3()
   const frame=palmar&&{w:new Vector3(...hand.palm.wrist),x:new Vector3(...hand.palm.across),y:new Vector3(...hand.palm.forward)}
+  const front=palmar?thumbFront(hand):()=>0
   const digits=palmar?hand.landmarks.fingers.map(f=>{const c=f.map(v=>new Vector3(...v));return {c,axis:c[2].clone().sub(c[1]).normalize()}}):[]
   for(let i=0;i<n;i++){
     q.fromBufferAttribute(p,i)
     const X=q.x/mm,Y=q.y/mm,Z=q.z/mm
     const lumps=cloud(X/23,Y/23,Z/23,seed)+.5*cloud(X/9,Y/9,Z/9,seed+7)
+    const thumb=front(q)
     let wide=9,past=3,wrist=0,x=0,y=99
     if(frame){
       r.copy(q).sub(frame.w).divideScalar(mm);x=r.dot(frame.x);y=r.dot(frame.y)
-      // A dark hand's palm is pale to its very sides, the mound of the thumb
-      // and the thumb's root with it. Only there does the brown come in, softly.
-      const palm=1-smooth(62,84,y),thumb=Math.max(palm*smooth(6,-34,x),smooth(-34,-48,x)*(1-smooth(90,110,y)))
-      wide=9-3*palm+thumb;past=3+5*palm+4*thumb*(1+.4*(1-palm))
+      // A dark hand's palm is pale to its very sides. Only there does the brown come in, softly.
+      const palm=1-smooth(62,84,y)
+      wide=9-3*palm;past=3+5*palm
       wrist=1-smooth(-9,21,y+5*lumps)
     }
     const from=d[i]+wide*.55*lumps
-    let left=1-smooth(-past,wide,from)
+    let left=(1-smooth(-past,wide,from))*(1-thumb)
     left=1-(1-left)*(1-wrist)
     // Never quite even inside the palm either.
     left=left+(1-left)*Math.max(0,.07+.16*lumps)
@@ -106,7 +131,7 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
       if(d[i]<0)for(const [m,j] of c.entries()){
         if(k===0&&m===0)continue
         const e=r.copy(q).sub(j).divideScalar(mm).lengthSq()/(m===0?13:m===1?10:7.5)**2
-        left+=.2*Math.exp(-e*.9)*smooth(0,-5,d[i])
+        left+=.2*(1-thumb)*Math.exp(-e*.9)*smooth(0,-5,d[i])
       }
     }
     if(frame){
@@ -116,8 +141,9 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
     }
     // A soft band of pigment lies along the folds of the fingers, on the
     // ridged side: the darkest marks there are on a dark palm. The fold
-    // before a fingertip lies some 6 mm short of its joint.
-    if(left<1)for(const [d,{c}] of digits.entries())for(const k of [1,2]){
+    // before a fingertip lies some 6 mm short of its joint. The root of the
+    // thumb has fine wrinkles, but no such band.
+    if(left<1)for(const [d,{c}] of digits.entries())for(const k of d?[1,2]:[2]){
       r.copy(q).sub(c[k]).divideScalar(mm);const u=c[k].clone().sub(c[k-1]).normalize(),a=r.dot(u)
       if(r.lengthSq()-a*a<196)left+=(1-left)*(k===1?.34:.24)*Math.exp(-(((a+(k===1?.5:d?6:1.7))/(k===1?4.2:3))**2))
     }
