@@ -256,10 +256,10 @@ const fragment=`{
     float fair=smoothstep(.42,.62,light),oval=0.,rim=0.,ragged=.7*mottle+.2*speck+.5*wander;
     if(vSkinJoint.w>.01){
       float who=floor(vSkinJoint.z/4.+.01),kind=floor(vSkinJoint.z-4.*who+.5),mine=fract(sin(who*12.9898+kind*4.1+skinOwn.w)*43758.5453);
-      // Behind a nail brown skin is dark all the way from the last joint.
-      vec2 at=(jp-vec2(kind<.5?-1.:kind>1.5?3.*(1.-pale):0.,0.))/(kind<.5?vec2(13.,8.):kind<1.5?vec2(9.,8.):mix(vec2(9.,9.),vec2(6.,7.),pale));
+      // Each spot of pigment keeps to its joint: strong on the fingers, faint on the big knuckles, lighter behind a nail.
+      vec2 at=(jp-vec2(kind<.5?-1.:kind>1.5?1.-pale:0.,0.))/(kind<.5?vec2(13.,8.):kind<1.5?vec2(9.,8.):mix(vec2(9.,9.),vec2(6.,7.),pale));
       // Blood is ragged. Pigment is broad and soft, and much the same on every joint.
-      float far=length(at)*mix(kind<.5?.5:.72,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.42:.55)+.2*mine,.4+.9*mine,pale)*(kind>1.5?mix(1.05,.6,pale):kind>.5?mix(1.2,1.,pale):1.)*(1.-.4*fair)*vSkinJoint.w;
+      float far=length(at)*mix(kind<.5?.95:.9,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.2:.6)+.2*mine,.4+.9*mine,pale)*(kind>1.5?.6:kind>.5?mix(1.2,1.,pale):1.)*(1.-.4*fair)*vSkinJoint.w;
       if(kind<.5)rim=smoothstep(.9,1.6,far)*(1.-smoothstep(1.8,3.,far))*vSkinJoint.w;
     }
     float blood=skinMarks.z*skinOwn.x*(.3*oval*(1.+.4*mottle)+.34*slim*(.75+uneven)+.45*ends+.75*cloud*skinOwn.z+.22*mottle*skinOwn.z);

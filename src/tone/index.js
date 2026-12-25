@@ -142,17 +142,19 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
     left=1-(1-left)*(1-wrist)
     // Never quite even inside the palm either.
     left=left+(1-left)*Math.max(0,.07+.16*lumps)
-    let blood=0
+    let blood=0,joint=0
     for(const [k,{c,axis}] of digits.entries()){
       const a=r.copy(q).sub(c[2]).divideScalar(mm).dot(axis),off=Math.sqrt(Math.max(0,r.lengthSq()-a*a))
       if(off<15)blood=Math.max(blood,smooth(-5,17,a)*(1-smooth(12,15,off)))
-      // Loose, folded skin over the joints is the darkest on the back.
+      // Loose, folded skin over the joints is the darkest on the back: a spot of its own on each finger joint, and only
+      // a hint on the big knuckles, with lighter skin between.
       if(d[i]<0)for(const [m,j] of c.entries()){
         if(k===0&&m===0)continue
-        const e=r.copy(q).sub(j).divideScalar(mm).lengthSq()/(m===0?13:m===1?10:7.5)**2
-        left+=.2*(1-thumb)*Math.exp(-e*.9)*smooth(0,-5,d[i])
+        const e=r.copy(q).sub(j).divideScalar(mm).lengthSq()/(m===0?11:m===1?9:7)**2
+        joint=Math.max(joint,(m===0?.07:m===1?.2:.13)*Math.exp(-e*.9))
       }
     }
+    left+=joint*(1-thumb)*smooth(0,-5,d[i])
     if(frame){
       // The pads of the palm: below the thumb, along the outer heel, under the fingers.
       const pad=(a,b,s,t)=>Math.exp(-(((x-a)/s)**2)-(((y-b)/t)**2))
