@@ -86,8 +86,9 @@ whorl.update()               // once, after posing a hand that then stays still
 whorl.update(deltaSeconds)   // every frame, after `mixer.update`, on a moving hand: folds ease in and out
 ```
 
-This only deepens the folds as the hand closes. Prints and skin follow the
-bones without it, so leave it out if nothing moves.
+This deepens the folds as the hand closes, and draws the skin tight over bent
+joints. Prints and skin follow the bones without it, so leave it out if nothing
+moves.
 
 ## 6. Cheaper, or out of Three.js
 

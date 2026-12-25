@@ -25,6 +25,10 @@ test('the shader keeps what other code relies on, within its limits',()=>{
   const t=readFileSync(new URL('../../src/skin/index.js',import.meta.url),'utf8'),head=t.slice(t.indexOf('const declarations='),t.indexOf('const fragment='))
   assert.equal(t.split('float bare=clamp(skinBare,0.,1.)*').length,2)
   assert.equal([...head.matchAll(/uniform sampler/g)].length,1);assert.match(head,/uniform sampler2D skinNet;/)
+  // A triangle with corners at two joints has blended joint numbers, so it must draw no folds or spots of either.
+  assert.match(t,/float joint=fwidth\(vSkinJoint\.z\)<2\.e-4\?vSkinJoint\.w:0\.;/);assert.equal(t.split("vSkinJoint.w").length,3)
+  // whorlDull is only known to newer ridges.
+  assert.ok(t.includes("text.includes('whorlDull')?"))
   // Rows of varyings: three of four parts, and one for the single numbers. A row holds four of those.
   const v=[...head.matchAll(/varying (\w+) \w+;/g)].map(m=>m[1]).sort();assert.deepEqual(v,['float','float','float','vec4','vec4','vec4'])
 })

@@ -66,7 +66,7 @@ await addWhorl(handMesh, {landmarks: {
 | You are making | Do this |
 |---|---|
 | Close-ups | `addWhorl(character, {ridges: {resolution: 2}})` |
-| A game, or a character on a page | Add `await whorl.bake(renderer)`. The hands cost about a quarter as much to draw |
+| A game, or a character on a page | Add `await whorl.bake(renderer)`. The hands cost about a fifth as much to draw |
 | A crowd | `await whorl.bake(renderer, {size: 512})`, then clone |
 | Something outside Three.js, or with `WebGPURenderer` | Bake, then save a GLB |
 | Drawn characters | `addWhorl(character, {style: 'stylized'})` |

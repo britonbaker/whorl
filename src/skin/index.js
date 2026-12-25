@@ -133,6 +133,9 @@ vec3 skinSheet(vec2 at,vec2 dx,vec2 dy,float foot,vec4 k){
 const fragment=`{
   float knuck=max(0.,vSkinField.y),gap=max(0.,-vSkinField.y);
   vec2 ax=dFdx(vSkinChart.xy),ay=dFdy(vSkinChart.xy),bx_=dFdx(vSkinChart.zw),by_=dFdy(vSkinChart.zw);
+  // Between two joints a triangle may have corners from both. Blended, their numbers name joints that are
+  // not there, each with folds of its own, crowded into a dark speck. Such a triangle has no joint.
+  float joint=fwidth(vSkinJoint.z)<2.e-4?vSkinJoint.w:0.;
   vec2 jp=vSkinJoint.xy,jx=dFdx(jp),jy=dFdy(jp);
   skinPlain=normal;
   #ifdef WHORL_RIDGE_DELTA
@@ -198,7 +201,7 @@ const fragment=`{
       // Fingers are nearly smooth but for fine lines across. The big knuckles are blocky, and deep all over.
       k*=mix(vec4(1.),mix(vec4(mix(.95,.6,smoothstep(.03,.085,foot)),.62,1.,.8),vec4(.85,.7,1.1,.9),pale),digit)*mix(vec4(1.),vec4(1.25,1.25,1.,1.),knuck*digit)*(1.+vec4(1.2,1.5,.2,.2)*big);
       // Skin drawn tight over a bent joint loses most of its lines.
-      float tight=smoothstep(.08,.6,vSkinBend)*knuck*vSkinJoint.w;k*=1.-.72*tight;
+      float tight=smoothstep(.08,.6,vSkinBend)*knuck*joint;k*=1.-.72*tight;
       // Nowhere is it equally strong for long.
       if(supple>.01)k*=mix(1.,.6+.55*smoothstep(.2,.8,.55*skinSoft(vSkinChart.xy/5.3+61.)+.45*skinSoft(vSkinChart.yx/2.1+23.)),supple);
       // Here the lines across lead, there the slanting ones.
@@ -239,9 +242,9 @@ const fragment=`{
       if(flakes>0.){const mat2 C=mat2(2.5,1.1,-1.1,2.5);vec4 lift=flakes*(.6+.8*uneven)*(.45+.55*pale)*vec4(.018,.022,0.,0.);
         if(t<.5)r.xy+=skinSlope(C*vSkinChart.xy,C*ax,C*ay,.08,0.,lift).xy;else r.xy+=skinSlope(C*vSkinChart.zw,C*bx_,C*by_,.08,0.,lift).xy;}
       #endif
-      if(vSkinJoint.w>.01&&knuck>.01){
+      if(joint>.01&&knuck>.01){
         float who=floor(vSkinJoint.z/4.+.01),kind=floor(vSkinJoint.z-4.*who+.5);
-        if(kind>.5){vec3 f=skinFolds(jp,kind,who,wander,skinSoft(jp/2.3+7.*who)-.5,foot)*smoothstep(0.,1.,vSkinJoint.w)*smoothstep(0.,.5,knuck)*skinFold*(1.-.88*smoothstep(.05,.85,vSkinBend));
+        if(kind>.5){vec3 f=skinFolds(jp,kind,who,wander,skinSoft(jp/2.3+7.*who)-.5,foot)*smoothstep(0.,1.,joint)*smoothstep(0.,.5,knuck)*skinFold*(1.-.88*smoothstep(.05,.85,vSkinBend));
         fold=bare*vec3(dot(f.xy,jx),dot(f.xy,jy),.27*f.z);}
       }
       r*=bare;
@@ -254,13 +257,13 @@ const fragment=`{
     // How strong differs from joint to joint and from person to person.
     // On very light skin the red is wider and fainter: small and strong, it looks sore.
     float fair=smoothstep(.42,.62,light),oval=0.,rim=0.,ragged=.7*mottle+.2*speck+.5*wander;
-    if(vSkinJoint.w>.01){
+    if(joint>.01){
       float who=floor(vSkinJoint.z/4.+.01),kind=floor(vSkinJoint.z-4.*who+.5),mine=fract(sin(who*12.9898+kind*4.1+skinOwn.w)*43758.5453);
       // Each spot of pigment keeps to its joint: strong on the fingers, faint on the big knuckles, lighter behind a nail.
       vec2 at=(jp-vec2(kind<.5?-1.:kind>1.5?1.-pale:0.,0.))/(kind<.5?vec2(13.,8.):kind<1.5?vec2(9.,8.):mix(vec2(9.,9.),vec2(6.,7.),pale));
       // Blood is ragged. Pigment is broad and soft, and much the same on every joint.
-      float far=length(at)*mix(kind<.5?.95:.9,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.2:.6)+.2*mine,.4+.9*mine,pale)*(kind>1.5?.6:kind>.5?mix(1.2,1.,pale):1.)*(1.-.4*fair)*vSkinJoint.w;
-      if(kind<.5)rim=smoothstep(.9,1.6,far)*(1.-smoothstep(1.8,3.,far))*vSkinJoint.w;
+      float far=length(at)*mix(kind<.5?.95:.9,1.,pale)*(1.+mix(.12,.7,pale)*ragged)*(1.-.28*fair);oval=exp(-far*far)*mix((kind<.5?.2:.6)+.2*mine,.4+.9*mine,pale)*(kind>1.5?.6:kind>.5?mix(1.2,1.,pale):1.)*(1.-.4*fair)*joint;
+      if(kind<.5)rim=smoothstep(.9,1.6,far)*(1.-smoothstep(1.8,3.,far))*joint;
     }
     float blood=skinMarks.z*skinOwn.x*(.3*oval*(1.+.4*mottle)+.34*slim*(.75+uneven)+.45*ends+.75*cloud*skinOwn.z+.22*mottle*skinOwn.z);
     // On very light skin yellow, or a greenish vein, soon looks like a bruise.
@@ -312,7 +315,7 @@ const fragment=`{
     float rough2=shiny*shiny;roughnessFactor=min(1.,sqrt(sqrt(rough2*rough2+cover*(.015+.045*smoothstep(.05,.4,foot))*min(2.,skinDeep.x/.025))));
     // Oil gathers on the fingers and in the lines, and hardly at all on the dry skin over a joint.
     skinOil=skinOn*skinLook2.y*max(0.,.25+.55*uneven+.5*speck+.7*(skinHere.a-.5)*bare)*(1.-.65*knuck)*mix(.7,mix(1.8,1.2,pale),digit)*(1.-.6*dry)*(1.-mix(.8,.45,pale)*max(skinHere.r,.7*skinHere.g)*bare);
-    #ifdef WHORL_RIDGE_DELTA
+    #ifdef SKIN_DULL
       skinOil*=1.-.9*whorlDull;
     #endif
     float film=.4+.1*dry-.08*oily;film*=film;skinOilWide=min(1.,film*film+cover*(.004+.16*smoothstep(.015,.25,foot))*min(2.,skinDeep.x/.025));
@@ -498,7 +501,7 @@ async function bindSkin(mesh,{detail,whorl,seed=0,depth=1,age=.35,dryness=.35,fr
   }
   const set=d=>{checkDepth(d);depth=d;dress()}
   set(depth)
-  const prev=m.onBeforeCompile,key=m.customProgramCacheKey,cache=()=>key.call(m)+'/whorl-skin-12/'+detail+'/'+J
+  const prev=m.onBeforeCompile,key=m.customProgramCacheKey,cache=()=>key.call(m)+'/whorl-skin-13/'+detail+'/'+J
   function hook(s,r){
     prev.call(this,s,r)
     const full=roomFor(s,r);if(full){if(!skin.skipped)console.warn('whorl-skin left '+(mesh.name||'a hand')+' as it was: '+full);skin.skipped=full;return}
@@ -510,7 +513,7 @@ vSkinField=vec4(skinField.xyz,skinChart==vec4(0.)?-2.:skinField.w<1.?skinField.w
 // The mound below the thumb's first joint: a digit by its bone, but as thick as the palm.
 if(skinJoints[3*i+2].w>.5){float a_=dot(d_,skinJoints[3*i+1].xyz);vSkinRoot=max(vSkinRoot,(1.-smoothstep(-24.,5.,a_))*(1.-smoothstep(26.,38.,sqrt(max(0.,l_-a_*a_)))));}}
 // Halfway between two joints neither has folds, so one never stops against the other.
-vSkinJoint.w=clamp((sqrt(next_)-sqrt(near_))/4.,0.,1.);}
+vSkinJoint.w=clamp((sqrt(next_)-sqrt(near_)-2.)/4.,0.,1.);}
 #ifdef USE_SKINNING
 {mat3 s_=mat3(modelMatrix*skinMatrix);vSkinScale=max(length(s_[0]),max(length(s_[1]),length(s_[2])));}
 #else
@@ -526,7 +529,7 @@ vSkinScale=length(modelMatrix[0].xyz);
     text=once(text,gloss,'reflectedLight.directSpecular += directLight.color * skinFilm( geometryNormal, geometryViewDir, directLight.direction, dotNL );\n\t'+gloss)
     // A crowd goes without the second look at the shadow.
     if(detail)text=text.replace('#include <lights_fragment_begin>',()=>ShaderChunk.lights_fragment_begin.replace(SHADED,past))
-    s.fragmentShader='#define SKIN_DETAIL '+detail+'\n'+declarations+(text.includes('skinRow')?'#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\nuniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];\n#endif\n':'')+text.replace('#include <lights_physical_fragment>',()=>fragment)
+    s.fragmentShader='#define SKIN_DETAIL '+detail+'\n'+(text.includes('whorlDull')?'#define SKIN_DULL\n':'')+declarations+(text.includes('skinRow')?'#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\nuniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];\n#endif\n':'')+text.replace('#include <lights_physical_fragment>',()=>fragment)
   }
   const update=()=>read().forEach((b,i)=>joints[3*i+1].w=b)
   update()
