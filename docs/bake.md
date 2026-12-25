@@ -23,7 +23,7 @@ had are kept, one set further on.
 | Closest look | As close as you like | Until the texture runs out |
 | Settings | Change any time | Fixed. `undo()`, change, bake again |
 | Folds deepen as the hand closes | Yes, with `update()` | No. They stay as they were when baked |
-| Cost with a palm filling 1080p, RTX 3080 Ti | 2.6 ms | 0.6 ms |
+| A frame with a palm filling 1080p, RTX 3080 Ti | 0.8 ms | 0.15 ms |
 | Leaves Three.js | No | Yes, as a GLB |
 
 Pose the hand and call `whorl.update()` before baking to choose how deep the

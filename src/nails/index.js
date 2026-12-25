@@ -17,16 +17,17 @@ const vec=a=>new Vector3(...a)
 // Some hands come with nails that are pieces of their own, lying on the finger. Those are found by that, and shaded where they are.
 //   near: the points by a fingertip, from the last joint's middle: [i, along, out from it, across, up], in millimeters
 function loose(geometry,near,wide){
-  const p=geometry.attributes.position,ix=geometry.index,count=ix?ix.count:p.count,here=new Map(),spot=new Map(),up=[]
+  const p=geometry.attributes.position,ix=geometry.index,count=ix?ix.count:p.count,here=new Int32Array(p.count).fill(-1),spot=new Map(),up=[]
   // Points in the same place are one point, however often the file has them.
-  for(const o of near){const k=[p.getX(o[0]),p.getY(o[0]),p.getZ(o[0])].map(Math.fround).join();let j=spot.get(k);if(j===undefined){spot.set(k,j=up.length);up.push(j)}here.set(o[0],j)}
+  for(const o of near){const k=[p.getX(o[0]),p.getY(o[0]),p.getZ(o[0])].map(Math.fround).join();let j=spot.get(k);if(j===undefined){spot.set(k,j=up.length);up.push(j)}here[o[0]]=j}
   const top=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i},open=new Set()
   for(let t=0;t<count;t+=3){
-    const c=[0,1,2].map(k=>here.get(ix?ix.getX(t+k):t+k)),got=c.filter(j=>j!==undefined);if(!got.length)continue
+    const a=here[ix?ix.getX(t):t],b=here[ix?ix.getX(t+1):t+1],c=here[ix?ix.getX(t+2):t+2];if(a<0&&b<0&&c<0)continue
+    const got=[a,b,c].filter(j=>j>=0)
     for(const j of got)up[top(j)]=top(got[0]);if(got.length<3)open.add(got[0])
   }
   // What goes on past the fingertip is the finger itself, or its neighbor.
-  const body=new Set([...open].map(top)),parts=new Map();for(const o of near){const k=top(here.get(o[0]));if(!body.has(k))parts.set(k,[...parts.get(k)??[],o])}
+  const body=new Set([...open].map(top)),parts=new Map();for(const o of near){const k=top(here[o[0]]);if(!body.has(k))parts.set(k,[...parts.get(k)??[],o])}
   return [...parts.values()].filter(a=>{const x=a.map(o=>o[3]),w=Math.max(...x)-Math.min(...x);return a.length>11&&w>.6*wide&&w<2.4*wide&&a.reduce((n,o)=>n+o[4],0)/a.length>.4*wide}).sort((a,b)=>b.length-a.length)[0]
 }
 const most=(a,k)=>a.sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(k*a.length))]

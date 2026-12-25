@@ -5,40 +5,54 @@ export {palmColor,palmThinning,palmLightness,lightness,thin,nailColor}
 const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 const glsl=v=>'vec3('+v.map(x=>x.toFixed(4)).join(',')+')'
 
+// The skin as a net: points in the same place are one, so a UV seam is not an
+// edge, and each knows its neighbors and how far off they are in millimetres.
+function skinNet(g,unitsPerMM){
+  const p=g.attributes.position,n=p.count,index=g.index?.array??Uint32Array.from({length:n},(_,i)=>i)
+  let size=1;while(size<2*n)size*=2
+  const of=new Int32Array(n).fill(-1),at=new Int32Array(n),slot=new Int32Array(size).fill(-1),Q=new Float64Array(3*n);let N=0
+  for(let t=0;t<index.length;t++){
+    const i=index[t];if(of[i]>=0)continue
+    const x=Math.round(p.getX(i)*1e7),y=Math.round(p.getY(i)*1e7),z=Math.round(p.getZ(i)*1e7)
+    let h=(Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))&(size-1),j
+    while((j=slot[h])>=0&&!(Q[3*j]===x&&Q[3*j+1]===y&&Q[3*j+2]===z))h=(h+1)&(size-1)
+    if(j<0){j=slot[h]=N++;at[j]=i;Q[3*j]=x;Q[3*j+1]=y;Q[3*j+2]=z}
+    of[i]=j
+  }
+  const start=new Int32Array(N+1)
+  for(let t=0;t<index.length;t++)start[of[index[t]]+1]+=2
+  for(let i=0;i<N;i++)start[i+1]+=start[i]
+  const stop=start.slice(0,N),to=new Int32Array(start[N]),far=new Float64Array(start[N])
+  for(let t=0;t+2<index.length;t+=3)for(let k=0;k<3;k++){
+    const u=of[index[t+k]],v=of[index[t+(k+1)%3]];if(u===v)continue
+    let e=start[u];while(e<stop[u]&&to[e]!==v)e++
+    if(e<stop[u])continue
+    const a=at[u],b=at[v],x=p.getX(a)-p.getX(b),y=p.getY(a)-p.getY(b),z=p.getZ(a)-p.getZ(b),d=Math.sqrt(x*x+y*y+z*z)/unitsPerMM
+    to[stop[u]]=v;far[stop[u]++]=d;to[stop[v]]=u;far[stop[v]++]=d
+  }
+  return {n,N,of,start,stop,to,far}
+}
+
 // Distance over the skin from the edge of the ridged side, in millimetres:
 // positive inside it, negative on the back. inside is 0 or 1 per vertex.
-export function edgeDistance(g,inside,unitsPerMM,reach=60){
-  const n=g.attributes.position.count,index=g.index?.array??Uint32Array.from({length:n},(_,i)=>i),p=g.attributes.position
-  // Weld by position, so a UV seam is not an edge.
-  const ids=new Map(),of=new Int32Array(n).fill(-1),at=[]
-  for(const i of index)if(of[i]<0){
-    const key=p.getX(i).toFixed(7)+','+p.getY(i).toFixed(7)+','+p.getZ(i).toFixed(7)
-    if(!ids.has(key)){ids.set(key,at.length);at.push(i)}
-    of[i]=ids.get(key)
-  }
-  const N=at.length,side=new Uint8Array(N),links=Array.from({length:N},()=>[]),a=new Vector3(),b=new Vector3()
+function fromEdge({n,N,of,start,stop,to,far},inside,reach=60){
+  const side=new Uint8Array(N)
   for(let i=0;i<n;i++)if(of[i]>=0&&inside[i])side[of[i]]=1
-  const seen=new Set()
-  for(let j=0;j<index.length;j+=3)for(let k=0;k<3;k++){
-    const u=of[index[j+k]],v=of[index[j+(k+1)%3]],key=Math.min(u,v)*N+Math.max(u,v)
-    if(u===v||seen.has(key))continue
-    seen.add(key)
-    const d=a.fromBufferAttribute(p,at[u]).distanceTo(b.fromBufferAttribute(p,at[v]))/unitsPerMM
-    links[u].push(v,d);links[v].push(u,d)
-  }
   // Dijkstra in buckets a quarter of a millimetre wide.
   const D=new Float32Array(N).fill(Infinity),step=.25,buckets=Array.from({length:Math.ceil(reach/step)+2},()=>[])
   const push=(i,d)=>{d=Math.fround(d);if(d<D[i]&&d<=reach){D[i]=d;buckets[Math.floor(d/step)].push(i)}}
-  for(let i=0;i<N;i++)for(let k=0;k<links[i].length;k+=2)if(side[links[i][k]]!==side[i])push(i,links[i][k+1]/2)
-  for(let q=0;q<buckets.length;q++)for(let e=0;e<buckets[q].length;e++){
-    const i=buckets[q][e]
+  for(let i=0;i<N;i++)for(let e=start[i];e<stop[i];e++)if(side[to[e]]!==side[i])push(i,far[e]/2)
+  for(let q=0;q<buckets.length;q++)for(let b=0;b<buckets[q].length;b++){
+    const i=buckets[q][b]
     if(Math.floor(D[i]/step)!==q)continue
-    for(let k=0;k<links[i].length;k+=2)if(side[links[i][k]]===side[i])push(links[i][k],D[i]+links[i][k+1])
+    for(let e=start[i];e<stop[i];e++)if(side[to[e]]===side[i])push(to[e],D[i]+far[e])
   }
   const out=new Float32Array(n)
   for(let i=0;i<n;i++)if(of[i]>=0){const d=Math.min(reach,D[of[i]]);out[i]=side[of[i]]?d:-d}
   return out
 }
+
+export const edgeDistance=(g,inside,unitsPerMM,reach)=>fromEdge(skinNet(g,unitsPerMM),inside,reach)
 
 // A print stops short of the very end of a finger, but the pale skin goes on
 // up to the nail. Take in the pad side of every digit past its last joint.
@@ -104,9 +118,9 @@ export function pigmentMap(g,start,hand,{seed=0,fade=1}={}){
   // Bare strips lie between one print and the next, along a finger and at
   // its root. Close them: grow the ridged side by 8 mm and take 8 mm off.
   // A little finger is thin enough to be closed all round: not its back.
-  const grown=edgeDistance(g,Uint8Array.from(start,v=>v>.5),mm,30)
-  const closed=edgeDistance(g,Uint8Array.from(grown,v=>v>-8),mm)
-  const d=edgeDistance(g,Uint8Array.from(closed,(v,i)=>v>8&&!back?.[i]),mm),q=new Vector3(),r=new Vector3()
+  const net=skinNet(g,mm),grown=fromEdge(net,Uint8Array.from(start,v=>v>.5),30)
+  const closed=fromEdge(net,Uint8Array.from(grown,v=>v>-8))
+  const d=fromEdge(net,Uint8Array.from(closed,(v,i)=>v>8&&!back?.[i])),q=new Vector3(),r=new Vector3()
   const frame=palmar&&{w:new Vector3(...hand.palm.wrist),x:new Vector3(...hand.palm.across),y:new Vector3(...hand.palm.forward)}
   const front=palmar?thumbFront(hand):()=>0
   const digits=palmar?hand.landmarks.fingers.map(f=>{const c=f.map(v=>new Vector3(...v));return {c,axis:c[2].clone().sub(c[1]).normalize()}}):[]

@@ -77,7 +77,7 @@ await addWhorl(character, {print: printFor('player-42')})                // prin
 16 the ridges are also closer together, down to .7 of the adult spacing at 5.
 Anything you give a layer wins over it. Clones of one model share a print
 unless each has a `name` or a `print`. Whorl does not change the shape of the
-hand, and does not draw dirt, calluses, hair or nails.
+hand, and does not draw dirt, calluses or hair.
 
 ## 5. When the pose changes
 
@@ -94,7 +94,7 @@ bones without it, so leave it out if nothing moves.
 Skip this for a character seen up close, or one whose settings change. Else:
 
 ```js
-await whorl.bake(renderer)                 // game or page: about a quarter of the cost
+await whorl.bake(renderer)                 // game or page: about a fifth of the cost
 await whorl.bake(renderer, {size: 512})    // crowds: then clone the character
 ```
 

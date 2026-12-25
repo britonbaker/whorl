@@ -85,11 +85,17 @@ const glb = await new GLTFExporter().parseAsync(character, {binary: true})
 
 ## What it costs
 
-On an RTX 3080 Ti at 1080p, all four layers together add about 0.3 ms a frame
-with a whole hand in view and 0.5 ms with a palm filling the screen. It all
-grows once, in workers, in one to three seconds. Whorl reads eight textures of
-its own. If your material leaves no room for them, the skin is left off, or all
-of Whorl, and `whorl.notes` says so.
+On an RTX 3080 Ti at 1080p, all five layers together add about 0.5 ms a frame
+with a whole hand in view and 0.7 ms with a palm filling the screen. Baked,
+they add less than 0.1 ms.
+
+It all grows once, when you call `addWhorl`. The prints and the skin grow in
+workers, in one to three seconds. Laying the folds, the color and the nails on
+then holds the page for about a second, so call it before the hand is seen.
+
+Each hand has eight textures of its own: 24 MB of graphics memory, or 71 MB
+with `ridges: {resolution: 2}`. If your material leaves no room for them, the
+skin is left off, or all of Whorl, and `whorl.notes` says so.
 
 ## How a print is grown
 
@@ -103,7 +109,7 @@ ends or splits, as on real skin.
 - Three.js 0.181.2 to 0.188 with `WebGLRenderer`, and a standard, physical or toon material. Toon characters get the stylized look unless you ask for `style: 'real'`. `WebGPURenderer` can only draw hands that were [baked](docs/bake.md) first.
 - Fingers need bones: two or three per finger, a thumb and at least two fingers. Names from Mixamo, VRM, Rigify, Epic, Unity, 3ds Max Biped, Source, Daz, Character Creator, MakeHuman, SMPL-X and WebXR are read (most of these were tried by renaming the bones of one character). Without bones, use `landmarks`.
 - What an age looks like is set by eye, not measured.
-- It is shading. The outline of the hand does not change, and it does not draw dirt, calluses, hair or nails.
+- It is shading. The outline of the hand does not change, and it does not draw dirt, calluses or hair. A nail does not stick out past its fingertip.
 - Phones have not been tested.
 - Every print is made up. There is no way to load a real one, and please don't use Whorl to pass for someone or to get past a scanner.
 - A new version can change what an ID looks like. Fix the version if a character's prints must stay the same.
