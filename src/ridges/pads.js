@@ -457,7 +457,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  const A=[vary(.2,.85,.59),vary(.19,.33,.255),vary(.005,.016,.009)]
  const apart=vary(.35,2.1,1.14),way=vary(-1.1,1.1,0),ax=apart*Math.cos(way),ay=apart*Math.sin(way)
  const D=[vary(4.2,6.8,5.35),vary(4.1,7.2,5.4),vary(4.2,6.8,5.35),vary(4.1,7.2,5.4)]
- const L=[vary(-.1,.25,.07),vary(.35,.72,.56),vary(4.9,8.4,6.4),vary(3.9,7.8,5.9),vary(.18,.55,.38),vary(.14,.42,.33)]
+ const L=[vary(-.1,.25,.07),vary(.35,.72,.56),vary(4.9,8.4,6.4),vary(3.9,7.8,5.9),vary(.25,.47,.36),vary(.32,.48,.4),vary(.35,.65,.5)]
  const {ends:many=1,wander:loose=1}=p.flow??{},wander=random&&waves(random,6,.075*loose,.12,.5),swell=random&&waves(random,5,.03,.15,.8)
  let seed=(53917+id*373891)>>>0
  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
@@ -476,11 +476,13 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
    // A single core/delta pair. The anisotropic core draws out the
    // recurve. The opposite winding returns to horizontal at the shaft.
    const sign=hand*(pattern==='reverse'?-1:1)
-   const x0=X+L[0]*sign*Y
-   const core=Math.atan2(Y,x0*(1-L[1]*ramp(2,-3,Y)))
+   // The turn at the top is a hairpin that leans the way the loop opens, more than the ridges far round it do.
+   const lean=sign*L[6],Xl=X*Math.cos(lean)+Y*Math.sin(lean),Yl=Y*Math.cos(lean)-X*Math.sin(lean)
+   const x0=Xl+L[0]*sign*Yl,near=Math.exp(-.03*(X*X+Y*Y))
+   const core=Math.atan2(Yl,x0*(1-L[1]*ramp(2,-3,Yl)))
    const delta=Math.atan2(Y+L[2],X+sign*L[3])
    const a=.5*(core-delta)-sign*L[4]*Math.exp(-.014*(X*X+Y*Y))
-   angle=a+L[5]*Math.sin(2*a)*Math.exp(-.022*(X*X+Y*Y))
+   angle=a+L[5]*Math.sin(2*a)*Math.exp(-.022*(X*X+Y*Y))+lean*(.5+.5*near)
   }
   angle+=tilt
   // Over the end the ridges do not close in rings around the cap's pole.
@@ -516,7 +518,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
  watch?.('flow',{fx,fy,a,b,dx,dy,shear,W,H})
  const own=was=>random?Math.floor(4294967296*random()):was
  if(random){
-  openSpacing(fx,fy,W,H,.03,.16)
+  openSpacing(fx,fy,W,H,.03,.05)
   scatterRidges(fx,fy,W,H,random,Math.round(vary(.7,1.3)*95*many),[.15*W,.18*H,.85*W,.86*H],3,20,3)
  }else branchPairs(fx,fy,W,H,3482+id,9,9)
  relaxPhase(a,b,fx,fy,W,69,watch&&(n=>watch('relax',{n,a,b,W,H})))

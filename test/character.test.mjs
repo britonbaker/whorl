@@ -34,6 +34,20 @@ test('one side can be asked for, and a mesh with no fingers has no hands',()=>{
   assert.deepEqual(findHands(body().root,['left']).map(f=>f.side),['left'])
   const {root,bones}=body();for(const b of bones)b.name=b.name.replace(/Hand.+/,'Stump');assert.deepEqual(findHands(root),[])
 })
+test('one hand whose bones name no side is one hand, and the way it bends says which',()=>{
+  for(const [side,s] of [['left',1],['right',-1]])for(const bend of [0,.4]){
+    const marks=fromTips({...landmarks,normal:undefined,tips:landmarks.tips.map(([x,y])=>[-s*x/10,y/10,0])},side),bones=[]
+    const bone=(name,at,parent)=>{const b=new Bone();b.name=name;b.userData.at=at;b.position.copy(at);if(parent){b.position.sub(parent.userData.at);parent.add(b)}bones.push(b);return b}
+    const hand=bone('hand',marks.wrist.clone())
+    marks.fingers.forEach((f,d)=>{let up=hand;f.slice(0,3).forEach((p,j)=>{up=bone(['thumb','index','middle','ring','pinky'][d]+'_'+(j+1),p.clone().addScaledVector(marks.normal,j*j*bend),up)})})
+    const g=new PlaneGeometry(18,19,40,40).translate(0,9.5,0),n=g.attributes.position.count
+    g.setAttribute('skinIndex',new BufferAttribute(new Uint16Array(4*n),4));g.setAttribute('skinWeight',new BufferAttribute(Float32Array.from({length:4*n},(_,k)=>k%4?0:1),4))
+    const mesh=new SkinnedMesh(g,new MeshStandardMaterial()),root=new Group();root.add(hand,mesh);root.updateMatrixWorld(true);mesh.bind(new Skeleton(bones))
+    // Lying flat it could be either: a right hand unless told.
+    assert.deepEqual(findHands(root).map(h=>[h.side,h.guessed]),[[bend?side:'right',true]])
+    assert.deepEqual(findHands(root,['left']).map(h=>h.side),['left'])
+  }
+})
 test('a character has prints of its own, the same on every load',async()=>{
   const {ownPrint}=await import('../src/index.js'),id=o=>ownPrint(o)
   const a=body().root,b=body().root,c=body().root,d=body().root

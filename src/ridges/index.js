@@ -126,13 +126,13 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
     vec4 relief=textureGrad(ridgeAtlas,(held*tile+vec2(2.*tile,tile*8./7.))/size,sxP/size,syP/size);
     vec4 texel=textureGrad(ridgeAtlas,uvD,sxD/size,syD/size);
     float valley=max(relief.r*layer,clamp(whorlValley,0.,1.));
-    float folded=clamp(1.3*valley+smoothstep(0.,.2,valley)*uneven,0.,1.);
+    float folded=clamp(smoothstep(.3,.95,valley)+.6*smoothstep(.25,.6,valley)*uneven,0.,1.);
     // Where both charts are, each ridge belongs to one of them.
     float ours=onP<=0.?1.:onD<=0.?0.:smoothstep(-.3,.3,onD-onP+1.4*vessels);
     // Two half covers make a whole one: neither chart's ridges wear thin there.
     float cover=min(1.,max(0.,onD)+max(0.,onP));
     float crest=.5;
-    // Seen from near a ridge is no round tube. It is broad and flat on top, and the furrow beside it narrow and steep.
+    // Seen from near a ridge is round, a little broader than the furrow beside it, and neither is ever quite level along its way.
     float close=grown*(1.-smoothstep(.14,.75,footprint));
     vec2 climb=vec2(0.);
     vec2 slope=vec2(0.);
@@ -213,6 +213,11 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       vec2 at=uv*size*freq*2.7/512.+.37;
       vec4 grit=textureGrad(ridgeCells,at,sx*freq*2.7/512.,sy*freq*2.7/512.);
       speck+=close*fade*(grit.rg*255.-128.)/127.*freq*.024*(.4+.6*smoothstep(.3,.7,crest));
+      // Along its way a ridge swells and sinks a little every pore or two, and the furrow's floor is no more level.
+      float every=(palm?11.:5.5)*ridgeScale;
+      vec3 bead=whorlLump(uv*size/every)+.5*whorlLump(uv*size/(3.1*every)+17.);
+      speck+=close*fade*bead.yz/every*.012;
+      climb*=1.+.2*close*bead.x;
       whorlDull=close*fade*(1.-smoothstep(.56,.8,grit.b+.5*grain)*smoothstep(.45,.8,crest));
       climb=climb*(1.+.52*grain)+vec2(dot(speck,sx),dot(speck,sy));
     }
@@ -227,8 +232,8 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
     // far off for ridges keeps its color.
     float onto=clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.);
     diffuseColor.rgb*=(1.+fade*.11*grain)*exp(-ridgeThick*onto*onto*vec3(.14,.25,.35)*(crest-.5));
-    // Little light gets down into a furrow, and what comes back is red.
-    diffuseColor.rgb*=exp(close*fade*(vec3(.03,.05,.06)-vec3(.2,.44,.52)*(1.-smoothstep(.04,.5,crest))));
+    // A furrow is a touch warmer: its light has been through the skin either side. Only a touch, or it reads as paint.
+    diffuseColor.rgb*=exp(close*fade*(vec3(.02,.06,.075)-vec3(.05,.15,.19)*(1.-smoothstep(0.,.9,crest))));
     roughnessFactor=clamp(roughnessFactor+.083*(.5-crest)+fade*.16*grain+.16*whorlDull,.05,1.);
     // Ridged skin has no other fine relief. Pores or noise in the mesh's
     // own normal map would cut every ridge highlight into dashes, so ease
@@ -281,10 +286,16 @@ vec3 whorlDiffuse(vec3 irradiance,float dotNL,vec3 n,vec3 l,vec3 color){
 }
 const float ridgePalmHeight=.043;
 uniform vec2 ridgeDigits;
+// Smooth bumps, -1 to 1, one to a cell of p, and which way they climb.
+vec3 whorlLump(vec2 p){
+  ivec2 c=ivec2(floor(p));vec2 f=p-vec2(c),w=f*f*(3.-2.*f),d=6.*f*(1.-f);
+  float a=texelFetch(ridgeCells,c&511,0).a,b=texelFetch(ridgeCells,(c+ivec2(1,0))&511,0).a,e=texelFetch(ridgeCells,(c+ivec2(0,1))&511,0).a,g=texelFetch(ridgeCells,(c+1)&511,0).a,k=a-b-e+g;
+  return vec3(2.*(a+(b-a)*w.x+(e-a)*w.y+k*w.x*w.y)-1.,2.*d*vec2(b-a+k*w.y,e-a+k*w.x));
+}
+// How steep a ridge is at this height, against a plain wave: seen from near its foot is a little steeper than its top.
+float whorlFlat(float height,float close){return mix(1.,mix(1.3,.86,smoothstep(.15,.8,height)),close);}
 // How worn the ridges are, 0 to 1, from the fold they cross and how much of
 // their chart covers this skin; and how much of a ridge still stands there.
-// How steep a ridge is at this height, against a plain wave: seen from near its top is flat and its foot steep.
-float whorlFlat(float height,float close){return mix(1.,mix(1.75,.38,smoothstep(.22,.62,height)),close);}
 float whorlWorn(float folded,float cover,float uneven){
   float bare=1.-clamp(cover,0.,1.);
   bare=clamp(bare+smoothstep(0.,.3,bare)*.8*uneven,0.,1.);

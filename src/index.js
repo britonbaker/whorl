@@ -67,6 +67,7 @@ export async function addWhorl(object,options={}){
   const sides=side?[side]:['left','right'],found=alone?[{side:side??'right',mesh:object,undo(){}}]:findHands(object,sides)
   if(!found.length){const why=whyNone(object,sides);throw Error(/^this character already/.test(why)?'T'+why.slice(1):'No hands found: '+why)}
   // Both hands grow at once. If one cannot be done, everything is put back, last first.
+  for(const h of found)if(h.guessed)notes.push(`The bones do not say which hand this is. From the way its fingers bend it is taken as a ${h.side} hand; pass side: '${h.side==='right'?'left':'right'}' if the print is on the back.`)
   const done=await Promise.allSettled(found.map(h=>one(h,{...options,landmarks,print},notes))),bad=done.find(d=>d.status==='rejected')
   if(bad){for(let i=found.length;i--;)done[i].value?done[i].value.dispose():found[i].undo();throw bad.reason}
   const hands=done.map(d=>d.value)

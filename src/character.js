@@ -1,5 +1,5 @@
 import {BufferAttribute,BufferGeometry,SkinnedMesh,Vector3} from 'three'
-import {readRig} from './ridges/rig.js'
+import {readRig,rigSide} from './ridges/rig.js'
 // Hands on a whole character. Whorl draws on one hand at a time, each with a
 // geometry and a material of its own, so a hand that is part of a bigger
 // mesh is lifted out into its own skinned mesh on the same skeleton. Nothing
@@ -86,10 +86,16 @@ export function unitsFor(marks){
 export function findHands(object,sides=['left','right']){
   const found=[]
   object.updateWorldMatrix(true,true)
+  // A rig of one hand often names no side: it is one hand, not both.
+  const only=new Map()
+  if(sides.length>1)object.traverse(mesh=>{
+    if(mesh.isSkinnedMesh&&!sides.some(s=>usualBones(mesh.skeleton,s))&&readRig(mesh.skeleton,'right')?.sided===false)only.set(mesh,rigSide(mesh))
+  })
   for(const side of sides){
     let best=null
     object.traverse(mesh=>{
       if(!mesh.isSkinnedMesh||!mesh.visible||Array.isArray(mesh.material)||mesh.geometry.hasAttribute('ridgeChart'))return
+      if(only.has(mesh)&&(only.get(mesh)??'right')!==side)return
       const bones=bonesOf(mesh.skeleton,side);if(!bones)return
       const {hand,near}=share(mesh,bones);let on=0,close=0
       for(let i=0;i<hand.length;i++){if(hand[i]>.5)on++;if(near[i]>.5)close++}
@@ -97,7 +103,7 @@ export function findHands(object,sides=['left','right']){
     })
     if(!best)continue
     const {mesh,near,close,total}=best
-    if(close>.97*total){found.push({side,mesh,undo(){}});continue}
+    if(close>.97*total){found.push({side,mesh,guessed:only.has(mesh),undo(){}});continue}
     const made=lift(mesh,near,(mesh.name||'body')+'_'+side+'_hand');if(!made)continue
     const was=mesh.geometry
     mesh.geometry=made.left;(mesh.parent??object).add(made.hand);made.hand.updateWorldMatrix(true,false)

@@ -38,6 +38,20 @@ export function readRig(skeleton,side){
   return {hand,own,arm:hand.parent?.isBone?hand.parent:null,chains,which,sided}
 }
 
+// Which hand a rig is when its bones do not say. Fingers bend toward the palm
+// and the thumb stands in front of it, so the bones lean to one side of the
+// plane the knuckles and the wrist lie in. null when they lie flat.
+export function rigSide(mesh,side){
+  const joints=rigJoints(mesh,side);if(!joints)return null
+  const {wrist,fingers}=joints,[thumb,...rest]=fingers,first=rest[0][0],last=rest.at(-1)[0]
+  const along=first.clone().lerp(last,.5).sub(wrist),size=along.length()
+  // Fingers up and the palm toward you, a right hand's index is on your right.
+  const palm=first.clone().sub(last).cross(along).normalize()
+  let lean=thumb[2].clone().sub(first).dot(palm)/size
+  for(const [a,b,c] of rest)lean+=c.clone().sub(b).normalize().sub(b.clone().sub(a).normalize()).dot(palm)
+  return Math.abs(lean)<.05?null:lean>0?'right':'left'
+}
+
 // The same, as places in the mesh's own bind space: {wrist, fingers, sided}.
 export function rigJoints(mesh,side){
   const rig=readRig(mesh.skeleton,side);if(!rig)return null

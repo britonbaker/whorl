@@ -160,7 +160,7 @@ test('a palm layer can be given at bind time or swapped later',async t=>{
   assert.match(shader.fragmentShader,/#define WHORL_PALM_SHARE 1\nfloat whorlPalmShare\(\)/)
   for(const line of shader.fragmentShader.split('\n'))
     if(/diffuseColor|roughnessFactor/.test(line))assert(!/valley/.test(line),line)
-  assert.match(text,/float folded=clamp\(1\.3\*valley\+smoothstep\(0\.,\.2,valley\)\*uneven,0\.,1\.\);/)
+  assert.match(text,/float folded=clamp\(smoothstep\(\.3,\.95,valley\)\+\.6\*smoothstep\(\.25,\.6,valley\)\*uneven,0\.,1\.\);/)
   // A triangle whose corners lie on two digits has no coordinates of its own:
   // nothing is drawn there, at any zoom. And a digit's ridges fade by their
   // size on screen in millimetres, so a toe's dense tile does not fade early.

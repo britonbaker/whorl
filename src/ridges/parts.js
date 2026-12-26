@@ -60,7 +60,7 @@ export const PARTS={
     padPitch:.52,
     // How much wider they run than at the core, `t` mm up from a digit's
     // last joint: less toward the nail, more toward the joint and past it.
-    along:(t,{len,end,shaft})=>.95+.05*ramp(end,.6*len,t)+.24*ramp(.6*len,.05*len,t)+.18*ramp(.05*len,-.4*shaft,t),
+    along:(t,{len,end,shaft})=>.98+.02*ramp(end,.6*len,t)+.07*ramp(.45*len,-.05*len,t)+.3*ramp(-.02*len,-.45*shaft,t),
     // The same across the pad, against `padPitch`: at chart point (u, v),
     // and on the lower segments of the digits.
     across:(u,v)=>.93+.11*Math.exp(-(((u+25)/24)**2+((v-35)/30)**2))+.06*Math.exp(-(((u-30)/19)**2+((v-25)/33)**2))+.03*ramp(46,79,v),

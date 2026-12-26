@@ -52,6 +52,7 @@ test('maps are deterministic and differ between hands',()=>{
   // to the Humanoit papillary source. They have since changed only where
   // ridge endings are tapered, and since then where each ending is drawn
   // with its own exact field. The thumb's tile also reaches further down.
+  // In 0.7.1 the ridges were spaced evenly and a loop's ridges nested.
   // These hashes lock the current output.
   assert.equal(right.width,1680)
   assert.equal(right.height,1280)
@@ -62,7 +63,7 @@ test('maps are deterministic and differ between hands',()=>{
   assert.deepEqual(right.info.map(i=>i.family),['loop','loop','whorl','arch','loop'])
   assert.deepEqual(right.info.map(i=>i.signature),SNAPSHOT)
 })
-const SNAPSHOT=['39e209ac','d29e6ae6','391aa705','cc8122be','40b4e2b3']
+const SNAPSHOT=['fb109043','f5459066','4d344b01','dc3a45e7','59273d6c']
 
 test('every digit carries ridge slopes at the expected pitch',()=>{
   const tile=right.width/3,th=tile*8/7
@@ -76,8 +77,8 @@ test('every digit carries ridge slopes at the expected pitch',()=>{
     }
     assert(up>200&&down>200)
   }
-  // `pitch` is at the core. Below it, down the finger, the ridges widen.
-  for(const {p10,median,p90,pitch} of right.info)assert(median/pitch>1&&median/pitch<1.2&&p10<pitch&&p90>1.2*pitch)
+  // As close together round the core as anywhere else, and a little wider low on the finger.
+  for(const {p10,median,p90,pitch} of right.info)assert(median/pitch>.95&&median/pitch<1.15&&p10>.78*pitch&&p90<1.35*pitch,JSON.stringify({p10,median,p90,pitch}))
 })
 
 test('ridge endings taper instead of leaving a step at a grid cell edge',()=>{
