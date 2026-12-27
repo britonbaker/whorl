@@ -27,7 +27,9 @@ had are kept, one set further on.
 | Leaves Three.js | No | Yes, as a GLB |
 
 Pose the hand and call `whorl.update()` before baking to choose how deep the
-folds are.
+folds are. The rig still moves after baking. The pose probes pause for each
+baked hand and resume when you call `baked.undo()`. If you use 0.7.1,
+skip `whorl.update()` while baked, since the UV cut changes vertex indices.
 
 ## Size
 

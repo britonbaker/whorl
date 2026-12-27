@@ -67,7 +67,12 @@ export async function bakeHand(hand,renderer,{size=2048,fine=2,small=false}={}){
   const shrink=paint(`uniform sampler2D from;uniform vec2 corner;uniform int fine;void main(){ivec2 p=ivec2(gl_FragCoord.xy-corner)*fine;vec4 s=vec4(0.);for(int y=0;y<fine;y++)for(int x=0;x<fine;x++){vec4 c=texelFetch(from,p+ivec2(x,y),0);s+=vec4(c.rgb,1.)*c.a;}o=s.a>0.?vec4(s.rgb/s.a,1.):vec4(0.);}`,{from,corner,fine:{value:fine}})
   // The skin goes on a little past each cut, so that no seam shows from afar.
   const bleed=paint(`uniform sampler2D from;void main(){ivec2 p=ivec2(gl_FragCoord.xy);o=texelFetch(from,p,0);if(o.a>0.)return;vec4 s=vec4(0.);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ivec2 q=p+ivec2(x,y);if(q.x<0||q.y<0||q.x>=${size}||q.y>=${size})continue;vec4 c=texelFetch(from,q,0);s+=vec4(c.rgb,1.)*c.a;}if(s.a>0.)o=vec4(s.rgb/s.a,1.);}`,{from})
-  const camera=new OrthographicCamera(-1,1,1,-1,0,1),flat=flatten(m,u)
+  // A rig can restore its native nail shader after Whorl has fitted the
+  // skin. Render each primitive with its own shader into the same atlas.
+  // The UV cut keeps the triangle order, including each group boundary.
+  const grouped=Array.isArray(m),base=grouped?m[0]:m
+  if(grouped)for(const h of g.groups)drawn.addGroup(h.start,h.count,h.materialIndex)
+  const camera=new OrthographicCamera(-1,1,1,-1,0,1),flat=grouped?m.map(part=>flatten(part,u)):flatten(m,u)
   // The shader sees the hand from close by, whatever its scale.
   const look=new OrthographicCamera(-1,1,1,-1,0,1);mesh.updateWorldMatrix(true,false);look.position.setFromMatrixPosition(mesh.matrixWorld);look.updateMatrixWorld()
   // The mesh and the renderer are borrowed, and given back before anything is waited for: the page may draw at any time.
@@ -97,15 +102,16 @@ export async function bakeHand(hand,renderer,{size=2048,fine=2,small=false}={}){
       const c=globalThis.document?Object.assign(document.createElement('canvas'),{width:size,height:size}):new OffscreenCanvas(size,size);c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer),size,size),0,0)
       const t=new Texture(c);t.flipY=false;t.userData.mimeType=part||small?'image/jpeg':'image/png';t.name='whorl_'+hand.side+'_'+['normal','color','orm'][part];t.magFilter=LinearFilter;t.minFilter=LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(part===1)t.colorSpace=SRGBColorSpace;t.needsUpdate=true;maps.push(t)
     }
-  }finally{flat.dispose();for(const x of [big,...half])x.dispose();for(const p of [shrink,bleed]){p.geometry.dispose();p.material.dispose()}}
+  }finally{for(const shader of grouped?flat:[flat])shader.dispose();for(const x of [big,...half])x.dispose();for(const p of [shrink,bleed]){p.geometry.dispose();p.material.dispose()}}
   if(mesh.geometry!==g||mesh.material!==m){for(const x of [drawn,...maps])x.dispose();throw Error('The hand changed while it was being baked')}
   const [normal,color,orm]=maps,geometry=drawn,extra=[];for(const k of OURS)geometry.deleteAttribute(k)
   geometry.deleteAttribute('uv3');for(const [k,to] of [['uv2','uv3'],['uv1','uv2'],['uv','uv1']])if(geometry.attributes[k]){geometry.setAttribute(to,geometry.attributes[k]);geometry.deleteAttribute(k)}
   geometry.setAttribute('uv',geometry.attributes.whorlFlat);geometry.deleteAttribute('whorlFlat')
   // Everything else about the material stays: its other textures keep the places they had, one set of UVs further on.
-  const material=new (m.isMeshPhysicalMaterial?MeshPhysicalMaterial:MeshStandardMaterial)();material.copy(m)
+  geometry.clearGroups()
+  const material=new (base.isMeshPhysicalMaterial?MeshPhysicalMaterial:MeshStandardMaterial)();material.copy(base)
   for(const k in material)if(material[k]?.isTexture&&!OWN.includes(k)){const t=material[k]=material[k].clone();t.channel++;extra.push(t)}
-  Object.assign(material,{name:(m.name||'hand')+'_whorl',map:color,normalMap:normal,normalMapType:TangentSpaceNormalMap,roughnessMap:orm,metalnessMap:orm,aoMap:m.aoMap?orm:null,aoMapIntensity:1,bumpMap:null,roughness:1,metalness:1,vertexColors:false});material.color.set(0xffffff);material.normalScale.set(1,1)
+  Object.assign(material,{name:(base.name||'hand')+'_whorl',map:color,normalMap:normal,normalMapType:TangentSpaceNormalMap,roughnessMap:orm,metalnessMap:orm,aoMap:base.aoMap?orm:null,aoMapIntensity:1,bumpMap:null,roughness:1,metalness:1,vertexColors:false});material.color.set(0xffffff);material.normalScale.set(1,1)
   return {geometry,material,color,normal,orm,extra,perMM:cut.perMM*size}
 }
 const OWN=['map','normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','envMap']

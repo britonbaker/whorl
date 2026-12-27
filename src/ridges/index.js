@@ -69,6 +69,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
   uvD=clamp(uvD,(origin+.008)/many,(origin+.992)/many);
   vec2 uv=palm?uvP:uvD,sx=palm?sxP:sxD,sy=palm?syP:syD;
   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+  vec2 capXY=vRidgeLink.xy*size.y/many.y,capDx=dFdx(capXY),capDy=dFdy(capXY);
   // How much surface one pixel covers. A digit's ridges fade by size on
   // screen, in millimetres: a small digit's tile is denser than a large
   // one's, so texels would fade a toe's print long before a finger's.
@@ -89,6 +90,16 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
   float specks=texture2D(ridgeCells,(plane+restMM.yz*.32)/117.).a-.5;
   float warmth=.52*mottling+.29*vessels+.15*specks;
   float onD=vRidgeDigit*whole,onP=vRidgeLink.z;
+  // The palm chart can wrap onto the back of a cupped thumb. The skin
+  // chart knows which side this is, even where the palm faces sideways.
+  #ifdef SKIN_PALM_EDGE
+    onP*=SKIN_PALM_EDGE;
+  #endif
+  whorlPrintCover=clamp(onD+onP,0.,1.);
+  // Rest-space grain stays put during posing. Take derivatives before
+  // branching, and filter it out as a pixel grows wider than the grain.
+  vec2 poresUV=plane/22.,poresX=dFdx(poresUV),poresY=dFdy(poresUV);
+  float pixelMM=max(length(dx),length(dy))/(ridgeMM*vRidgeScale);
   // Pads are pinker than the hollow of the palm. Fingers are pads all along.
   float cushion=mix(smoothstep(.14,.9,abs(uvP.x*3.-2.5)*2.),.58,smoothstep(ridgeDigits.x,ridgeDigits.y,(uvP.y*size.y/size.x*3.-8./7.)*100.-10.));
   float flush=min(1.,1.5*max(0.,onD+onP))*(onD*.58+onP*cushion)/max(.001,onD+onP);
@@ -136,6 +147,7 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
     float close=grown*(1.-smoothstep(.14,.75,footprint));
     vec2 climb=vec2(0.);
     vec2 slope=vec2(0.);
+    float tipRelief=0.,tipGrazing=0.;
     if(onD>0.){
       float row=fract(uvD.y*size.y/(tile*8./7.));
       float worn=whorlWorn(folded,cover,uneven);
@@ -143,6 +155,14 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       slope*=abs(slope)*.11*whorlFlat(texel.r,close);
       float stand=ours*whorlStand(worn,texel.r)*patchy*mix(.6,1.,smoothstep(.36,.6,row))*fadeD*ridgeTall;
       slope*=stand;
+      // Ease the relief around the cap and flanks in finger coordinates. Leave the print itself alone.
+      float capEase=smoothstep(.645,.975,row);
+      float flankEase=smoothstep(.77,1.95,abs(uvD.x*many.x-origin.x-.5)*RIDGE_SPAN)*smoothstep(.37,.65,row);
+      tipRelief=grown*(capEase+flankEase-capEase*flankEase);
+      // Use the unperturbed surface for the grazing angle so neighboring ridges fade together.
+      tipGrazing=grown*ours*smoothstep(.36,.6,row)
+        *(1.-smoothstep(.25,.82,dot(nonPerturbedNormal,normalize(vViewPosition))));
+      slope*=1.-.46*tipRelief;
       crest+=(texel.r-.5)*min(1.,stand);
       climb+=vec2(dot(slope,sxD),dot(slope,syD));
     }
@@ -202,11 +222,49 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       lean+=drawn*abs(drawn)*.11*layer*-min(0.,vRidge.w)*fadeP;
       climb+=vec2(dot(lean,sxP),dot(lean,syP));
     }
+    // The palm is much larger than a fingertip. Its surface can already
+    // be in clear view while the skin grain in the digit atlas is much
+    // smaller than one pixel. Work in millimetres on the palm chart.
+    float handPad=(1.-ours)*grown*step(1.5,ridgeScale)*min(1.,ridgeTall)*min(1.,1.6*onP)*fadeP;
+    if(handPad>.001){
+      vec2 mm=chart*100.;
+      vec2 ux=sxP*(100./tile),uy=syP*(100./tile);
+      float spanMM=max(length(ux),length(uy));
+      // Diffuse mottling remains visible after the individual ridges
+      // have merged. Use one point on the skin for all three scales.
+      vec3 tone=whorlLump(mm*.62+71.);
+      vec3 fleckField=whorlLump(mm*2.3+29.);
+      float small=1.-smoothstep(.18,.38,spanMM);
+      float flecks=.52*tone.x+.48*small*fleckField.x;
+      float tint=handPad*(1.-smoothstep(.48,1.,spanMM));
+      diffuseColor.rgb*=exp(tint*(vec3(-.012,-.108,-.094)*flecks+vec3(.042*small*fleckField.x)));
+      roughnessFactor+=tint*(.05*flecks-.035*tone.x);
+      float padClose=(1.-smoothstep(.095,.22,spanMM))*handPad*(1.-.63*folded);
+      if(padClose>.001){
+        mat2 slant=mat2(.47,.72,-.32,1.58);
+        vec3 line=whorlLump(slant*mm+13.);
+        float bend=line.x+.085*fleckField.x;
+        float notch=exp(-55.*bend*bend)*smoothstep(.29,.9,tone.x+.23);
+        vec2 grainSlope=.0062*2.3*fleckField.yz+.006*.62*tone.yz;
+        grainSlope+=.007*110.*bend*notch*(line.yz*slant+.085*2.3*fleckField.yz);
+        climb*=1.+padClose*(.28*fleckField.x+.15*tone.x-.45*notch);
+        climb+=padClose*vec2(dot(grainSlope,ux),dot(grainSlope,uy));
+        diffuseColor.rgb*=1.+padClose*(.035*notch+.049*fleckField.x);
+        roughnessFactor+=padClose*(.065*fleckField.x+.075*notch-.11*smoothstep(.28,.8,fleckField.x+crest-.55));
+      }
+    }
     float fine=grown*(1.-smoothstep(.14,.6,footprint));
     float grain=0.;
+    float macroPad=close*fade*ours*step(1.5,ridgeScale)*min(1.,ridgeTall);
+    float pore=macroPad*texel.g;
+    float facet=0.,split=0.,glaze=0.,fleck=0.,glint=0.;
     if(fine>.001){
+      // Polar columns compress at the nail. Carry the fine skin in
+      // the cap's tangent plane there, with no longitude seam or spokes.
+      float dome=1.-smoothstep(.074,.184,length(vRidgeLink.xy));
+      dome*=ours*grown*smoothstep(.73,.82,uvD.y*many.y-origin.y);
       float freq=(palm?16.:7.)/ridgeScale;
-      vec3 micro=textureGrad(ridgeCells,uv*size*freq/512.,sx*freq/512.,sy*freq/512.).rgb;
+      vec4 micro=textureGrad(ridgeCells,uv*size*freq/512.,sx*freq/512.,sy*freq/512.);
       grain=fine*(micro.b-.53);
       vec2 speck=fade*fine*(micro.rg*255.-128.)/127.*freq*.0034*(.48+.52*crest);
       // The skin on top of a ridge is grainy, so its shine breaks into specks and the rest of it is dull.
@@ -218,8 +276,57 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
       vec3 bead=whorlLump(uv*size/every)+.5*whorlLump(uv*size/(3.1*every)+17.);
       speck+=close*fade*bead.yz/every*.012;
       climb*=1.+.2*close*bead.x;
+      // Broken reflections and short lines in the outer skin, fixed to
+      // the digit. At a distance only the larger relief survives.
+      if(macroPad>.001){
+        float cap=smoothstep(.37,.85,crest);
+        float humid=smoothstep(-.55,.65,bead.x+.6*grain);
+        facet=macroPad*(micro.b-.51+.65*(grit.b-.51))*(.6+humid);
+        // An uneven shallow cut may cross neighbouring ridges. Use the
+        // slope of the same field for a lit edge and a shadow edge.
+        vec2 coord=uvD*size/ridgeScale;
+        mat2 axes=mat2(.088,.064,-.055,.15);
+        vec3 line=whorlLump(axes*coord+7.);
+        float d=line.x+.12*bead.x;
+        float fold=exp(-65.*d*d)*smoothstep(.01,.8,bead.x+.17);
+        split=macroPad*fold*(1.-.54*tipRelief);
+        speck+=split*(.0085*130.*d)*(line.yz*axes+.12*bead.yz/(every/ridgeScale))/ridgeScale;
+        // Small, smooth patches on the exposed crowns catch the key.
+        // Break up the reflected light on the crowns using the filtered grain.
+        // Fade it out where the polar chart converges.
+        glint=(.13+.87*cap)*smoothstep(.568,.87,grit.b+.58*grain+.018*bead.x)*(1.-dome);
+        float patches=whorlLump(coord*.56+12.).x;
+        glaze=macroPad*cap*smoothstep(.12,.84,patches+.32*bead.x+1.5*grain);
+        // Small pale flakes catch diffuse light on the dry ridges. Use
+        // the filtered cell texture so the specks disappear with distance.
+        fleck=macroPad*(.40+.60*cap)*(1.-humid*.63)
+          *smoothstep(.726,.965,micro.a+.5*grain-.16*patches);
+        speck*=1.+macroPad*(.21*bead.x+.12*cap-.32);
+        climb*=1.+macroPad*(.21*bead.x-.22*cap-.32*fold);
+      }
+      vec2 breakUp=vec2(dot(speck,sx),dot(speck,sy));
+      if(dome>.001){
+        vec4 bits=textureGrad(ridgeCells,capXY*freq/512.,capDx*freq/512.,capDy*freq/512.);
+        vec2 grainSlope=fine*(bits.rg*255.-128.)/127.*freq*.009;
+        breakUp=mix(breakUp,fade*vec2(dot(grainSlope,capDx),dot(grainSlope,capDy)),dome);
+        grain=mix(grain,fine*(bits.b-.53),dome);
+        facet=mix(facet,macroPad*(bits.b-.51),dome);
+        glaze*=1.-.75*dome;
+        split*=1.-dome;
+      }
       whorlDull=close*fade*(1.-smoothstep(.56,.8,grit.b+.5*grain)*smoothstep(.45,.8,crest));
-      climb=climb*(1.+.52*grain)+vec2(dot(speck,sx),dot(speck,sy));
+      climb=climb*(1.+.52*grain)+breakUp;
+    }
+    // A trace of the same fine relief on drawn and grown lines. It
+    // scatters the highlight, without painting dots across a cartoon.
+    float printFinish=fade*smoothstep(0.,.8,whorlPrintCover)*min(1.,2.*ridgeTall);
+    float tooth=printFinish*(1.-smoothstep(.02,.105,pixelMM));
+    if(tooth>.001){
+      vec4 cells=textureGrad(ridgeCells,poresUV,poresX,poresY);
+      vec2 grad=(cells.rg*255.-128.)/127.*512.;
+      climb+=tooth*mix(.0019,.0027,grown)*vec2(dot(grad,poresX),dot(grad,poresY));
+      roughnessFactor+=tooth*(.09*(cells.b-.53)+.04*(cells.a-.5));
+      grain+=tooth*mix(.27,.38,grown)*(cells.b-.53);
     }
     whorlFold=valley*fade;whorlCrest=crest;
     // A fold only flattens the ridges. Its colour belongs to the layer that
@@ -230,11 +337,20 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
     // darker and warmer than the furrow beside it. From the side the light
     // on its flanks says more. Even about the middle, so skin seen from too
     // far off for ridges keeps its color.
+    float padFinish=printFinish;
+    float padCloseUp=close*ours*step(1.5,ridgeScale)*padFinish;
     float onto=clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.);
-    diffuseColor.rgb*=(1.+fade*.11*grain)*exp(-ridgeThick*onto*onto*vec3(.14,.25,.35)*(crest-.5));
+    diffuseColor.rgb*=(1.+fade*.11*grain)*exp(-ridgeThick*(1.-.24*padCloseUp)*onto*onto*vec3(.14,.25,.35)*(crest-.5));
     // A furrow is a touch warmer: its light has been through the skin either side. Only a touch, or it reads as paint.
-    diffuseColor.rgb*=exp(close*fade*(vec3(.02,.06,.075)-vec3(.05,.15,.19)*(1.-smoothstep(0.,.9,crest))));
-    roughnessFactor=clamp(roughnessFactor+.083*(.5-crest)+fade*.16*grain+.16*whorlDull,.05,1.);
+    diffuseColor.rgb*=exp((1.-.26*padCloseUp)*close*fade*(vec3(.02,.06,.075)-vec3(.05,.15,.19)*(1.-smoothstep(0.,.9,crest))));
+    // The solved height field already contains the openings and their lips.
+    // Leave the skin pigment continuous across them, even in shadow.
+    diffuseColor.rgb*=1.+.32*facet+.18*split+.045*glaze;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.57,.5),(.062+.12*min(.85,diffuseColor.r))*fleck);
+    // Just broaden the reflection inside an opening. Dimming it again in
+    // whorlDull would turn small interruptions in a highlight into dots.
+    whorlDull=clamp(whorlDull-.54*glaze-.94*facet,0.,1.);
+    roughnessFactor=clamp(roughnessFactor+printFinish*mix(.042,.025,grown)-.22*facet+.024*pore+.06*split-.082*glaze+.052*(.5-crest)+fade*.14*grain+.115*whorlDull+.044*macroPad,.05,1.);
     // Ridged skin has no other fine relief. Pores or noise in the mesh's
     // own normal map would cut every ridge highlight into dashes, so ease
     // that detail out wherever the ridges themselves are drawn.
@@ -243,7 +359,11 @@ whorlRidgeDelta=vec3(0.);whorlFold=0.;whorlCrest=.5;whorlDull=0.;
     float det=dot(dx,bx);
     if(abs(det)>1.e-16){
       vec3 bare=normal;
-      normal=normalize(normal-ridgeMM*vRidgeScale*(climb.x*bx+climb.y*by)/det);
+      roughnessFactor=max(roughnessFactor+padCloseUp*(.007-.218*glint),min(.22,roughnessFactor));
+      climb*=1.-.075*padCloseUp;
+      tipGrazing*=padFinish;
+      roughnessFactor=min(1.,roughnessFactor+.065*tipGrazing);
+      normal=normalize(normal-ridgeMM*vRidgeScale*(1.-.9*tipGrazing)*(climb.x*bx+climb.y*by)/det);
       // Seen edge on, relief can turn a normal away from the viewer, and
       // the highlight there blows up into sparks. Turn it back.
       vec3 eye=normalize(vViewPosition);
@@ -380,7 +500,8 @@ float whorlValley=0.;
 // high on a ridge, 0 in a furrow to 1 on a crest (.5 where there are none).
 #define WHORL_FOLD 1
 // whorlDull: how far the shine is broken up on a ridge seen from near.
-float whorlFold=0.,whorlCrest=.5,whorlDull=0.;
+#define WHORL_PRINT_COVER 1
+float whorlFold=0.,whorlCrest=.5,whorlDull=0.,whorlPrintCover=0.;
 // How much of the palm slot's relief
 // is drawn at this fragment, 0 to 1: coverage times the fade
 // with distance. Takes derivatives, so call it outside any branch.
@@ -425,7 +546,7 @@ async function inWorker(job){
 // side are solved from the mesh itself: pass whorl-solve's solve function
 // as `solve`, or have the package where a bare import can find it.
 export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
-  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=2,height:stand=1.25,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow,rings=0}={}){
+  resolution=1,finish=.85,smooth=1,scatter=.6,thickness=2,height:stand=1.25,print,patterns,ridgeSpacing,printSeed,palmLayer=null,part,solve,flow,rings=0,shape='flat'}={},onFit){
   const {geometry:g,material:m}=mesh
   // A print ID fills in whatever was not given outright.
   const named=print==null?{}:parsePrint(print)
@@ -436,6 +557,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   if(!(thickness>=0&&thickness<=3))throw RangeError('thickness must be 0 to 3')
   if(!(stand>=0&&stand<=1.5))throw RangeError('height must be 0 to 1.5')
   if(rings&&!(rings>=3&&rings<=14))throw RangeError('rings must be 3 to 14, or 0 for ridges as they grow')
+  if(shape!=='flat'&&shape!=='rounded')throw RangeError("ridges.shape must be 'flat' or 'rounded'")
   const tall={value:stand}
   readLayer(palmLayer,8)
   if(!g.attributes.normal)g.computeVertexNormals()
@@ -475,9 +597,20 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   // A named spacing becomes a number here, so the print ID records it.
   ridgeSpacing=spacingFor(ridgeSpacing,Math.sqrt(profile.width*profile.palm))
   // How many ridges start and stop on the way, and how much they wander, as a multiple of the usual.
-  if(flow){const {ends=1,wander=1}=flow;if(!(ends>=0&&ends<=2&&wander>=0&&wander<=2))throw RangeError('flow.ends and flow.wander must be 0 to 2');flow={ends,wander}}
-  Object.assign(profile,{patterns,ridgeSpacing,printSeed,flow,rings})
+  if(flow){
+    const {ends=1,wander=1,coreDensity}=flow
+    if(!(ends>=0&&ends<=2&&wander>=0&&wander<=2))throw RangeError('flow.ends and flow.wander must be 0 to 2')
+    if(coreDensity!==undefined&&!(Number.isFinite(coreDensity)&&coreDensity>=1&&coreDensity<=1.3))throw RangeError('flow.coreDensity must be 1 to 1.3')
+    flow=coreDensity===undefined?{ends,wander}:{ends,wander,coreDensity}
+  }
+  Object.assign(profile,{patterns,ridgeSpacing,printSeed,flow,rings,shape})
   const tiles=digits.length>5?3:2
+  // The rest-space fit is final here. Other layers can start their own
+  // surface calculations without waiting for the prints to finish.
+  const hand={part,side,unitsPerMM,palm:frame,pads,landmarks:{wrist:list(marks.wrist),normal:list(marks.normal),
+    fingers:marks.fingers.map(f=>f.map(list)),secondThumb:!!marks.secondThumb},
+    solved:solved?{confidence:solved.confidence}:null}
+  onFit?.(hand)
   // Every digit at once, each in a worker of its own, then the hand put together.
   const grown=await Promise.all(digits.map(d=>inWorker({side,profile,digits:[d],resolution,rows:tiles,alone:true})))
   const result=await inWorker({side,profile,digits,resolution,palmLayer,grown})
@@ -516,7 +649,7 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
   const prev=m.onBeforeCompile,key=m.customProgramCacheKey
   const turn=(binds.get(m)??0)+1
   binds.set(m,turn)
-  const cache=()=>key.call(m)+'/whorl-7/'+turn
+  const cache=()=>key.call(m)+'/whorl-11/'+turn
   function hook(shader,renderer){
     prev.call(this,shader,renderer)
     Object.assign(shader.uniforms,{ridgeAtlas:{value:atlas},ridgeCells:{value:cells},ridgePalm:{value:palmMap},ridgeEndAt:{value:endAt},ridgeEnds:{value:ends},
@@ -553,10 +686,6 @@ export async function addRidges(mesh,{side,unitsPerMM=.001,landmarks,include,
     atlas.dispose();cells.dispose();palmMap.dispose();endAt.dispose();ends.dispose();m.needsUpdate=true
   }
   m.addEventListener('dispose',dispose)
-  // Everything another layer needs to line up with this fit. Plain data.
-  const hand={part,side,unitsPerMM,palm:frame,pads,landmarks:{wrist:list(marks.wrist),normal:list(marks.normal),
-    fingers:marks.fingers.map(f=>f.map(list)),secondThumb:!!marks.secondThumb},
-    solved:solved?{confidence:solved.confidence}:null}
   // Replace the palm relief in place. Pass null to clear it. No regrow.
   function setPalmLayer(layer){
     if(disposed)throw Error('Ridges were disposed')

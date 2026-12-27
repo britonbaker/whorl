@@ -3,8 +3,8 @@
 const TOP=['side','print','age','style','color','palm','landmarks','unitsPerMM','include','ridges','creases','tone','skin','nails']
 const LAYERS={
   skin:['preset','age','shine','redness','glow','dryness','freckles','spots','pores','veins','patches','vivid','depth','fade','seed'],
-  ridges:['height','thickness','ridgeSpacing','rings','scatter','finish','smooth','resolution','patterns','flow','print','printSeed','palmLayer','part','solve'],
-  creases:['depth','folds','fine','tone','shade','rare','knuckles','joints','styles','carved','carvedDepth','plates','layer','size','seed'],
+  ridges:['height','thickness','ridgeSpacing','rings','shape','scatter','finish','smooth','resolution','patterns','flow','print','printSeed','palmLayer','part','solve'],
+  creases:['depth','palmDepth','folds','fine','tone','shade','rare','knuckles','joints','styles','carved','carvedDepth','plates','layer','size','seed'],
   nails:['polish','shine','color','seed'],
   tone:['contrast','creases','blood','color','palm','seed','volar']
 }
@@ -41,7 +41,7 @@ export function checkOptions(options){
   }
   const {side,style,age,skin}=options
   if(side!=null&&side!=='left'&&side!=='right')throw Error("side must be 'left' or 'right'")
-  if(style!=null&&style!=='real'&&style!=='stylized')throw Error("style must be 'real' or 'stylized'")
+  if(style!=null&&style!=='real'&&style!=='studio'&&style!=='stylized')throw Error("style must be 'real', 'studio' or 'stylized'")
   if(age!=null&&!(age>=1&&age<=120))throw RangeError('age is in years, 1 to 120. For the 0 to 1 setting use skin: {age}')
   if(plain(skin)&&skin.age>1)throw RangeError(`skin: {age} runs from 0 to 1. For years, pass age: ${skin.age} beside skin`)
 }

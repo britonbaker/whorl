@@ -47,10 +47,24 @@ vec3 nailLook(vec3 skin,vec2 q,vec2 mm,float who,float rim,float off,float px,ou
   // Lines run along it, none like the next, and it ripples a little. They break its shine up. Too fine to draw, they make it duller.
   float fine=nailHush(14.,px),mid=nailHush(6.,px);
   slope=vec2(.06*nailNoise(vec2(x*14.+s,y*.1))*fine+.04*nailNoise(vec2(x*6.+s,y*.07+9.))*mid+.035*nailNoise(vec2(x*1.1+s,y*.2)),.04*nailNoise(vec2(x*.4+s,y*.8))+.02*nailNoise(vec2(x*1.8,y*4.+s))*nailHush(4.,px));
-  rough=.34+.05*(1.-fine)+.04*(1.-mid)+.03*patch_;
+  // Satin keratin. The growth channels interrupt a travelling highlight.
+  // Fade subpixel texture before it can shimmer and retain the broad form.
+  float growth=nailNoise(vec2(8.2*x+s+.3*streak,.45*y+patch_))*nailHush(8.2,px);
+  float fleck=nailNoise(vec2(x*9.4+s,y*8.3))*nailHush(9.4,px);
+  float satin=.319+.044*(1.-fine)+.033*(1.-mid)+.036*patch_;
+  rough=satin+.038*growth+.021*fleck+.032*free;
+  slope.x+=.026*growth+.011*streak;
+  bed*=1.+.023*growth+.016*fleck;
   // The cuticle: a thin dry film the fold leaves on it, yellowish, with a ragged edge.
   float edge=rim+.12*nailNoise(vec2(x*1.5+s,y*1.5))+.07*nailNoise(vec2(x*5.,y*5.+s)),film=smoothstep(-.52,-.36,edge)*root;
-  bed=mix(bed,mix(skin,vec3(.62,.44,.28)*(.25+.75*dot(skin,vec3(.33))/.4),.45),.8*film);rough=mix(rough,.6,film);
+  float lip=edge+.39+.053*growth+.074*fleck;
+  float roll=exp(-min(32.,abs(lip)*6.3))*root*nailHush(2.,px);
+  float shoulder=(1.-smoothstep(.22,.9,-rim))*smoothstep(.2,.4,q.y)*(1.-smoothstep(.69,.91,q.y));
+  bed=mix(bed,skin*vec3(1.045,.984,.968),clamp(.66*film+.14*shoulder,0.,1.));
+  bed*=1.-.085*film-.067*shoulder;
+  bed+=roll*vec3(.06,.048,.042)*(.7+.4*fleck);
+  slope.y+=.052*roll*sign(lip);
+  rough=mix(rough,.57,min(1.,film+.48*shoulder));
   rough=clamp(rough*mix(1.9,1.,min(nailOwn.y,1.))*mix(1.,.45,max(nailOwn.y-1.,0.)),.06,1.);
   // Polish covers all of it but a hair's breadth at the root.
   float coat=nailPolish.w*(1.-root*smoothstep(-.35,-.2,rim));slope*=1.-.85*coat;rough=mix(rough,.09,coat);

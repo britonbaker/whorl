@@ -54,13 +54,33 @@ for(const name of ['n_b0','n_h1','stub','long']){
 }
 const {fromTips,rigLandmarks}=await import('../../src/skin/landmarks.js'),{unitsFor}=await import('../../src/skin/hand.js'),T=await import('three')
 // A ball of a palm with a bar for each digit, every one a separate part.
-function cartoon(fingers,unit=1){
-  const p=[],index=[],F=[],ball=(c,r)=>{const g=new T.SphereGeometry(1,10,8).scale(...r).translate(...c),o=p.length/3;p.push(...g.attributes.position.array);index.push(...[...g.index.array].map(i=>i+o))}
+function cartoon(fingers,unit=1,radius=11,rows=8){
+  const p=[],index=[],F=[],ball=(c,r)=>{const g=new T.SphereGeometry(1,10,rows).scale(...r).translate(...c),o=p.length/3;p.push(...g.attributes.position.array);index.push(...[...g.index.array].map(i=>i+o))}
   ball([0,48,0],[46,48,20])
-  for(let d=0;d<=fingers;d++){const x=d?-30+60*(d-1)/(fingers-1):-32,y=d?84:30,run=d?[0,1]:[-.7,.7];F.push([0,.45,.75,1].map(t=>[(x+run[0]*60*t)*unit,(y+run[1]*60*t)*unit,0]));ball([x+run[0]*30,y+run[1]*30,0],d?[11,36,11]:[24,24,11])}
+  for(let d=0;d<=fingers;d++){const x=d?-30+60*(d-1)/(fingers-1):-32,y=d?84:30,run=d?[0,1]:[-.7,.7];F.push([0,.45,.75,1].map(t=>[(x+run[0]*60*t)*unit,(y+run[1]*60*t)*unit,0]));ball([x+run[0]*30,y+run[1]*30,0],d?[radius,36,radius]:[24,24,11])}
   return {g:{position:Float32Array.from(p,v=>v*unit),index:Uint32Array.from(index)},marks:{wrist:[0,0,0],normal:[0,0,-1],fingers:F}}
 }
 const {describeHand:describe}=await import('../../src/skin/hand.js')
+test('fine texture tapers progressively around the entire fingertip at different widths',()=>{
+  for(const radius of [5,8,12]){
+    const {g,marks}=cartoon(3,1,radius,64),hand=describe({geometry:null},{landmarks:marks})
+    const {field}=layChart(g,hand),rings=new Map()
+    // Sample the middle finger in rings from the end to just behind the last joint.
+    for(const i of new Set(g.index)){
+      const y=g.position[3*i+1]
+      if(y<127||Math.abs(g.position[3*i])>14)continue
+      if(!rings.has(y))rings.set(y,[])
+      rings.get(y).push(Math.max(0,field[4*i+2]-1))
+    }
+    const profile=[...rings].sort(([a],[b])=>b-a).map(([,values])=>{
+      assert.ok(Math.max(...values)-Math.min(...values)<.05,'sides should taper with the back')
+      return Math.max(...values)
+    })
+    assert.ok(profile[0]>.98&&profile.at(-1)<.01)
+    assert.ok(profile.filter(x=>x>.05&&x<.95).length>=5,'no sharp band at the edge')
+    assert.ok(profile.every((x,i)=>!i||x<=profile[i-1]+.001),'no second band of fine lines')
+  }
+})
 for(const [fingers,unit] of [[2,1],[3,.001],[4,.0393701],[3,41]])test(`a cartoon hand of ${fingers} fingers, ${unit} units to a mm, takes skin`,()=>{
   const {g,marks}=cartoon(fingers,unit),hand=describe({geometry:null},{landmarks:marks}),r=layChart(g,hand)
   assert.ok(Math.abs(Math.log(hand.unitsPerMM/unit))<.45);assert.ok(r.chart.every(Number.isFinite)&&r.field.every(Number.isFinite))

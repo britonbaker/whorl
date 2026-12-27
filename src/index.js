@@ -1,8 +1,9 @@
 import {Color,Vector3} from 'three'
 import {addRidges,parsePrint,printFor,printId,fromTips,rigLandmarks} from './ridges/index.js'
-import {addCreases} from './creases/index.js'
+import {addCreases,palmCreases} from './creases/index.js'
+import {installStudio,shapeStudioPalm,studioMaterial} from './studio.js'
 import {addTone} from './tone/index.js'
-import {addSkin,roomFor} from './skin/index.js'
+import {addSkin,prepareChart,roomFor} from './skin/index.js'
 import {addNails} from './nails/index.js'
 import {DEPTH} from './creases/index.js'
 import {toon} from './toon.js'
@@ -26,7 +27,8 @@ export {findHands} from './character.js'
 // `landmarks`. Options for one layer go under its name: ridges, creases,
 // tone, skin. creases: false, tone: false or skin: false leaves that layer out.
 //
-// `style` is 'real', or 'stylized' for drawn characters: fewer, wider
+// 'studio' adds the film palm to an uncarved hand. The default is 'real'.
+// 'stylized' is for drawn characters: fewer, wider
 // ridges, the main folds only, and no pores or fine lines. Anything given
 // under a layer's name wins over the style. A MeshToonMaterial is stylized
 // unless you say otherwise.
@@ -39,6 +41,8 @@ export {findHands} from './character.js'
 const soft=(depth,width,{at=0,back=0,...more}={})=>({lines:[[at,depth,width,0,0]],...(back===undefined?{}:{back}),...more})
 const LOOKS={
   real:{ridges:{},creases:{},skin:{}},
+  studio:{ridges:{height:.81,scatter:.9,thickness:.64,flow:{coreDensity:1.15}},
+    creases:{depth:.22,fine:studioMaterial.map.fine},skin:{shine:.272,redness:.587,glow:.539}},
   // As an animated film would draw it: a faint print of a few wide lines, never quite even, on the fingertips and fainter still on the palm, a little more color than in life, one soft fold at each joint, and light that goes a little way into the skin.
   stylized:{ridges:{rings:12,height:.46,thickness:.55,scatter:.88,finish:.15},
     creases:{fine:0,depth:.22,folds:1.6,tone:.3,size:512,knuckles:false,styles:{tip:soft(.5,2.4,{at:-3,girth:.9,shift:.07}),thumbtip:soft(.5,2.4,{at:-1,girth:.9}),middle:soft(.6,2.6),base:soft(.6,2.8,{girth:1.12,back:undefined}),thumb:soft(.5,2.6,{girth:1.15}),
@@ -80,7 +84,9 @@ export async function addWhorl(object,options={}){
     // An animation may step a little past either end. Farther off is a mistake, like 50 for half.
     set growth(v){if(typeof v!=='number'||!(v>=-.5&&v<=1.5))throw RangeError('growth must be a number from 0 to 1');v=Math.min(1,Math.max(0,v));for(const h of hands){h.ridges.growth=v;if(h.creases)h.creases.growth=v;if(h.skin)h.skin.growth=v;if(h.nails)h.nails.growth=v}},
     // After posing: folds deepen as the hand closes, and skin draws smooth over the knuckles. Optional.
-    update(dt){for(const h of hands){h.creases?.update(dt);h.skin?.update()}},
+    // The UV cut changes vertex indices. Live fold probes still refer to
+    // the original mesh and are only valid again after undo().
+    update(dt){for(const h of hands)if(!h.baked){h.creases?.update(dt);h.skin?.update()}},
     // Into ordinary textures: from here on the hands are plain meshes with plain materials, to save as a GLB, to clone, or to
     // draw in any renderer. {size: 4096} for close-ups. undo() brings the live ones back.
     async bake(renderer,options){const done=[];try{for(const h of hands)done.push(await h.bake(renderer,options))}catch(e){for(const d of done)d.undo();throw e}return {hands:done,undo(){for(const d of done)d.undo()}}},
@@ -160,6 +166,8 @@ async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,
   ridges=ridges===false?{...look.ridges,height:0,thickness:0}:mix(look.ridges,ridges);if(grows)ridges={...ridges,rings:0};creases=mix(look.creases,creases);skin=mix(look.skin,skin)
   // A toon material has no soft light for the skin to work with.
   if(mesh.material.isMeshToonMaterial&&style==='stylized'&&!asked(asksSkin))skin=false
+  const studio=style==='studio'
+  if(studio&&tone!==false)tone={blood:1.5,creases:.92,...(tone===true?{}:tone)}
   const was=mesh.material;let drawn=was.isMeshToonMaterial?toon(was):null;const as=f=>drawn?drawn.as(f):f()
   if(!drawn&&!mesh.material.isMeshStandardMaterial)throw Error('Whorl needs a MeshStandardMaterial, MeshPhysicalMaterial or MeshToonMaterial on '+(mesh.name||'the hand')+', which has a '+(mesh.material?.type??'missing material')+'. Convert it: mesh.material = new MeshStandardMaterial({color, map, normalMap})')
   const marks=landmarks?(landmarks.tips?fromTips(landmarks,side):landmarks):mesh.isSkinnedMesh?rigLandmarks(mesh,side):null
@@ -168,22 +176,36 @@ async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,
   const who=parsePrint(print).printSeed,seed=(who>9999?fold(who):who)*2+(side==='left'?1:0)
   // Host hook first, before anything is laid over it.
   const free=ownCopies(mesh);if(drawn&&mesh.material!==was)drawn=toon(mesh.material)
-  const host=mesh.material.onBeforeCompile,hand={side,mesh,skipped:null}
+  const host=mesh.material.onBeforeCompile,hand={side,mesh,skipped:null,get baked(){return !!baked}}
   let baked=null;const on=[],keep=l=>{on.push(l);return l},off=()=>{while(on.length)on.pop().dispose();free()}
   try{
     if(drawn)keep(drawn.before())
-    const own=keep(await as(()=>addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...(marks&&!landmarks?.toes?{part:'hand'}:{}),...ridges})))
-    const lines=creases===false?null:keep(as(()=>addCreases(mesh,{whorl:own,include,seed,...(skin?{knuckles:false}:{}),...creases})))
+    const surfaceOptions=skin&&{...(cut?{fade:25}:{}),seed:print+'/'+side,...skin}
+    let prepared
+    // Keep smaller machines on the sequential path. An include function
+    // supplied by the host may depend on layers that are not ready yet.
+    const early=skin&&!include&&!skin.include&&!skin.preset&&typeof Worker==='function'&&globalThis.navigator?.hardwareConcurrency>=8
+    const fitted=early?h=>{if(h.part==='hand')prepared=prepareChart(mesh.geometry,h,surfaceOptions)}:null
+    const own=keep(await as(()=>addRidges(mesh,{side,unitsPerMM:units,landmarks:marks??undefined,include,print,...(marks&&!landmarks?.toes?{part:'hand'}:{}),...ridges},fitted)))
+    // Preserve authored layers, carved palms and disabled creases. A new
+    // palm is shaped before its first upload, including on a changed host.
+    const film=studio&&creases&&!drawn&&own.hand.part==='hand'&&creases.layer===undefined
+    const folded=film?{
+      seed:who,palmDepth:Math.min(2,studioMaterial.map.depth*creases.depth/.22),
+      makePalm:({slope,...options})=>shapeStudioPalm(palmCreases(options))
+    }:{}
+    const lines=creases===false?null:keep(as(()=>addCreases(mesh,{whorl:own,include,seed,...(skin?{knuckles:false}:{}),...folded,...creases})))
     // A skin texture has its own palm color already, and its own veins and red knuckles.
     const painted=!!mesh.material.map
     if(painted&&tone!==false&&!asked(tone))notes.push('Palm color left off: the material has a color texture, which usually has pale palms already. tone: true puts it on anyway.')
     const shade=tone===false||(painted&&!asked(tone))?null:keep(as(()=>addTone(mesh,{whorl:own,seed,...(color!=null?{color}:{}),...(palm!=null?{palm}:{}),...(tone===true?{}:tone)})))
     // Skin never stops the rest: where it cannot be laid it says why, in skin.skipped.
-    const fine=skin?await as(()=>addSkin(mesh,{whorl:own,...(cut?{fade:25}:{}),seed:print+'/'+side,...(painted?{veins:0,redness:0}:{}),...skin})):null
+    const fine=skin?await as(()=>addSkin(mesh,{whorl:own,...(painted?{veins:0,redness:0}:{}),...surfaceOptions},prepared)):null
     if(fine)keep(fine)
     // The same goes for nails: a painted hand mostly has them.
     if(painted&&nails==null)notes.push('Nails left off: the material has a color texture, which usually has nails already. nails: true draws them anyway.')
     const horn=nails===false||(painted&&nails==null)||own.hand.part!=='hand'?null:keep(as(()=>addNails(mesh,{whorl:own,tone:shade,seed,...(nails===true?{}:nails)})))
+    if(film&&lines?.layer)keep(installStudio(mesh.material))
     if(drawn)keep(drawn.after())
     keep(guard(mesh.material,host,hand))
     const which=landmarks?null:rigWhich(mesh,side)
@@ -191,7 +213,13 @@ async function one({side,mesh,cut,undo},{landmarks,unitsPerMM,include,print,age,
       if(drawn)throw Error('A drawn (toon) material cannot be baked: its shading is not a texture. Bake with a MeshStandardMaterial.')
       if(baked)throw Error('The '+side+' hand is baked already. Call undo() on that first.')
       const live=[mesh.geometry,mesh.material],b=await bakeHand(hand,renderer,options);mesh.geometry=b.geometry;mesh.material=b.material
-      return baked={side,mesh,maps:{color:b.color,normal:b.normal,orm:b.orm},pixelsPerMM:b.perMM,undo(){if(!baked)return;baked=null;[mesh.geometry,mesh.material]=live;b.geometry.dispose();b.material.dispose();for(const t of [b.color,b.normal,b.orm,...b.extra])t.dispose()}}
+      const result={side,mesh,maps:{color:b.color,normal:b.normal,orm:b.orm},pixelsPerMM:b.perMM,undo(){
+        if(baked!==result)return
+        baked=null;[mesh.geometry,mesh.material]=live
+        b.geometry.dispose();b.material.dispose()
+        for(const t of [b.color,b.normal,b.orm,...b.extra])t.dispose()
+      }}
+      return baked=result
     },dispose(){baked?.undo();off();undo()}})
   }catch(e){off();throw e}
 }

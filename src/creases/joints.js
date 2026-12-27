@@ -157,7 +157,11 @@ export function digitCreases(digits,{face,unitsPerMM=.001,geometry,include,style
       // web on each side takes the level between them.
       const near=[webs[i-1],webs[i]].filter(Boolean).map(w=>w.clone().sub(chain[0]).dot(along[0]))
       const [lo,hi]=d.span??[.3,.72]
-      const root=typeof d.root==='number'?d.root:near.length?Math.min(hi,Math.max(lo,(near.reduce((x,y)=>x+y)/near.length+.2*guess)/length)):.5*(lo+hi)
+      // The little finger has only one web. Its outer pad continues
+      // into the palm, so the fold turns under the web instead of
+      // crossing the shaft. Measure along the digit in local radii.
+      const lift=(.2-(d.webInset??0))*guess
+      const root=typeof d.root==='number'?d.root:near.length?Math.min(hi,Math.max(lo,(near.reduce((x,y)=>x+y)/near.length+lift)/length)):.5*(lo+hi)
       const kind=d.rootStyle??'base'
       if(!styles[kind])throw RangeError(`No crease style called ${kind}`)
       add(kind,chain[0].clone().lerp(chain[1],root),along[0].clone(),(styles[kind].girth??1)*guess,seed,root*length)
@@ -180,7 +184,7 @@ export function handJoints(geometry,hand,include){
   const last=landmarks.fingers.length-1-Number(!!landmarks.secondThumb)
   const digits=landmarks.fingers.map((chain,i)=>i===0||i>last
     ?{joints:chain.slice(0,3),tip:chain[3],styles:['thumb',{style:'thumbtip',girth:1}]}
-    :{joints:chain.slice(0,3),tip:chain[3],root:'web'})
+    :{joints:chain.slice(0,3),tip:chain[3],root:'web',webInset:i===4 && last===4 ? .56 : 0})
   const forward=new Vector3(...palm.forward)
   return [...digitCreases(digits,{face:landmarks.normal,unitsPerMM,geometry,include}),
     {style:'wrist',at:vec(landmarks.wrist).addScaledVector(forward,-4*palm.length*unitsPerMM).toArray(),axis:palm.forward,

@@ -10,6 +10,10 @@ import {partNamed} from './parts.js'
 const W=113,H=129,N=W*H,TAU=2*Math.PI
 export const span=4.66
 const limit=1.56
+// In a polar chart all columns end at one point. Carry that point
+// around the cap and off the visible pad. The turn and its derivative
+// are zero at the seam with the shaft. Units are radians.
+const CAP_TURN=.53
 // How far behind a digit's line its ridges close over the tip, in
 // thicknesses: at least LEAN, more where the nail sits further back.
 export const LEAN=3.6
@@ -19,20 +23,28 @@ export function padShape(b,profile){
  const part=partNamed(profile.part)
  const shaft=b.frames.at(-2).length,{cap,end,h,roll,width}=tipShape(d,R,len,pads,part.tip)
  const start=(part.opposed&&!d?.98:.78)*shaft,total=start+end+limit*cap
- return {d,R,len,lean:b.lean??LEAN,...(b.heart?{heart:b.heart}:{}),cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,along:part.along,knuckle:Math.sqrt(profile.anatomy.knuckles)}
+ return {d,R,len,turn:part.opposed?CAP_TURN:0,coreDensity:part.opposed?(profile.flow?.coreDensity??1.15):1,lean:b.lean??LEAN,...(b.heart?{heart:b.heart}:{}),cap,end,h,roll,width,start,total,shaft,pads,flow:profile.flow,pitch:part.pitch,along:part.along,knuckle:Math.sqrt(profile.anatomy.knuckles)}
 }
 export function chartAt(a,i,p,x,z,s,w){
  // x,z are dimensionless local coordinates. Put the cap pole at the
  // actual centre of the terminal sweep instead of the joint endpoint.
  const t=s<113?(s-113)*p.shaft/51:(s-113)*p.len/31
  const side=x*p.R/1.56-p.roll*ramp(0,p.end,t),front=-z*p.R/1.56-p.h*ramp(0,p.end,t)
- const theta=Math.atan2(side,front),rad=Math.sqrt(side*side+front*front)
- const beta=Math.atan2(Math.max(0,t-p.end),rad)
+ let ahead=Math.max(0,t-p.end),out=front
+ if(ahead&&p.turn){
+  const swing=p.turn*ahead*ahead/(side*side+front*front+ahead*ahead)
+  const c=Math.cos(swing),s=Math.sin(swing)
+  out=front*c+ahead*s
+  ahead=ahead*c-front*s
+ }
+ const theta=Math.atan2(side,out),rad=Math.sqrt(side*side+out*out)
+ const beta=Math.atan2(ahead,rad)
  const v=(p.start+Math.min(t,p.end)+beta*p.cap)/p.total
  // Not held inside the tile: skin just past the print's edge needs true
  // coordinates too, or a triangle across the edge smears the ridges.
  a[i]=theta/span+.5;a[i+1]=v
  a[i+2]=w*ramp(.012,.18,v)*(1-ramp(1.79+.3*ramp(.8,1.4,beta),2.26,Math.abs(theta)))
+ if(p.turn)a[i+2]*=1-ramp(1.17,1.47,beta)
 }
 
 // Ray-intersect the same elliptical primitives as the distal SDF in an
@@ -49,9 +61,21 @@ function chart(p){
  const xyz=new Float32Array(N*3)
  for(let j=0;j<H;j++){
   const t=total*j/(H-1)-start,u=Math.min(t,end),ang=(t-u)/cap
-  const z0=p.h*ramp(0,end,t)-(p.lean-LEAN)*leanAt(p,u+cap*Math.sin(Math.max(0,ang))),x0=p.roll*ramp(0,end,t)
+  const x0=p.roll*ramp(0,end,t),height=p.h*ramp(0,end,t)
   for(let i=0;i<W;i++){
-   const angle=(i/(W-1)-.5)*span,x=Math.sin(angle)*Math.cos(ang),y=Math.sin(ang),z=Math.cos(angle)*Math.cos(ang)
+   const angle=(i/(W-1)-.5)*span,x=Math.sin(angle)*Math.cos(ang),up=Math.sin(ang),out=Math.cos(angle)*Math.cos(ang)
+   let y=up,z=out
+   if(p.turn&&ang>0){
+    // Inverse of chartAt. This fixed point contracts by at most CAP_TURN.
+    for(let n=0;n<14;n++){
+     const swing=p.turn*y*y,c=Math.cos(swing),s=Math.sin(swing)
+     const next=up*c+out*s
+     z=out*c-up*s
+     if(Math.abs(next-y)<1e-8){y=next;break}
+     y=next
+    }
+   }
+   const z0=height-(p.lean-LEAN)*leanAt(p,u+cap*Math.max(0,y))
    let r=7*R
    for(let k=0;k<4;k++){
     const A=x0+r*x,B=u+r*y,C=z0+r*z
@@ -82,7 +106,7 @@ const wave=Uint8Array.from({length:4096},(_,i)=>{
 // Sample sweat openings on ridge summits after phase relaxation. Use the
 // surface metric for both exclusion radii and the small annular lip. Keep
 // centres off the chart pole where one pixel spans almost no arc length.
-function sweat(pixels,dx,dy,shear,id,K){
+function sweat(pixels,dx,dy,shear,id,K,openings){
  const TW=(W-1)*K,TH=(H-1)*K
  let seed=132847+id*174517,pores=0
  const next=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -104,6 +128,12 @@ function sweat(pixels,dx,dy,shear,id,K){
    occupied[i]=1
    const d=r2/(diam*diam)
    if(d>1.14)continue
+   // Sparse coverage for the close-up shader, from the very same holes
+   // as the relief. Store coverage in the low byte of each texel index.
+   if(openings&&d<.5){
+    const coverage=Math.round(255*(depth/110)*Math.exp(-8*d))
+    if(coverage)openings.push(256*i+coverage)
+   }
    const delta=18*Math.exp(-4*d)-depth*Math.exp(-13*d)
    pixels[i]=Math.max(0,Math.min(255,Math.round(pixels[i]+delta)))
   }
@@ -494,7 +524,7 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
    const beta=(t-p.end)/p.cap,theta=span*(i/(W-1)-.5),up=Math.sin(beta),out=Math.cos(beta)*Math.cos(theta)+1.05
    over=Math.atan2(-up*Math.sin(theta),out*Math.cos(beta)+up*up*Math.cos(theta))
    // That is for a round end. One that reaches further back is cut the same way, but by its own shape.
-   if(p.lean>LEAN)over=slice(P,k,i,j,p.end,p.h-(p.lean-LEAN)*p.R-1.05*p.cap)??over
+   if(p.turn||p.lean>LEAN)over=slice(P,k,i,j,p.end,p.h-(p.lean-LEAN)*p.R-1.05*p.cap)??over
   }
   const onPad=ramp(-.33*p.len,.33*p.len,t)*(1-ramp(p.end,p.end+p.cap*1.25,t))
   let turn=.072*Math.sin(t*.29+id)+.10*hand+.055*skew
@@ -509,13 +539,20 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
   // Slight ones: ridges side by side on a real finger are close to one width.
   const drift=.01*Math.sin(.53*t+.27*x+id)+.0065*Math.sin(.86*x-.32*t+skew)
     +.0035*Math.sin(1.39*t+.75*x+id*2.3)
-  const f=TAU/(pitch*(p.along?.(t,p)??1))*(1+drift+(swell?.25*swell(x,t):.005*Math.sin(.7*x+1.12*t)))
+  // Concentrate the extra ridges around the recurve itself, before
+  // relaxation. Index in the print's tilted frame so both orientations
+  // of loop and off-centre whorls follow their own cores. A plain arch
+  // has no core. The surrounding pad and shaft keep their own pitch.
+  const radius=arch?Infinity:Math.hypot(X,Y*(whorl?1:.84))
+  const below=arch?0:ramp(4,8,-Y0)*ramp(16,11,-Y0)*ramp(9,3,Math.abs(X0))
+  const density=1+(p.coreDensity-1)*(ramp(6.4,1.65,radius)-.32*below)
+  const f=density*TAU/(pitch*(p.along?.(t,p)??1))*(1+drift+(swell?.25*swell(x,t):.005*Math.sin(.7*x+1.12*t)))
   fx[k]=-Math.sin(angle)*f*u;fy[k]=(Math.cos(angle)*v-Math.sin(angle)*h)*f
   if(!random)seed=(Math.imul(seed,1664525)+1013904223)>>>0
   const noise=random?TAU*random():seed*(TAU/4294967296)
   a[k]=Math.cos(noise);b[k]=Math.sin(noise)
  }
- watch?.('flow',{fx,fy,a,b,dx,dy,shear,W,H})
+ watch?.('flow',{fx,fy,a,b,dx,dy,shear,W,H,core:arch?null:{x:cx,y:cy}})
  const own=was=>random?Math.floor(4294967296*random()):was
  if(random){
   openSpacing(fx,fy,W,H,.03,.05)
@@ -551,12 +588,13 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
   return wave[Math.floor((phase+grain+width*Math.sin(phase))*4096/TAU)&4095]
  },ends)
  watch?.('ridges',{pixels:pixels.slice(),width:TW,height:TH})
- const pores=sweat(pixels,dx,dy,shear,own(id),K)
+ const openings=K===10?[]:null
+ const pores=sweat(pixels,dx,dy,shear,own(id),K,openings)
  watch?.('pores',{pixels,width:TW,height:TH})
  for(const value of pixels)hash=Math.imul(hash^value,16777619)
  values.sort((a,b)=>a-b)
  const percentile=f=>+values[Math.floor(f*values.length)].toFixed(4)
- return {pixels,field:{cells,ends},info:{digit:p.d,side:id<5?'left':'right',family:arch?'arch':whorl?'whorl':'loop',
+ return {pixels,field:{cells,ends,openings:openings&&Uint32Array.from(openings)},info:{digit:p.d,side:id<5?'left':'right',family:arch?'arch':whorl?'whorl':'loop',
   pitch,pores,p10:percentile(.1),median:percentile(.5),p90:percentile(.9),signature:(hash>>>0).toString(16)}}
 }
 // A print as somebody would draw it, for drawn characters: `rings` clean lines from the middle of the pad to its edge, all of one
@@ -564,7 +602,8 @@ function solve(p,id,slope,K,pattern,spacing,identity,watch,extra=0){
 // The number says how large it is drawn, so it reads from as far away as the character does.
 const wide=(p,q,r)=>Math.pow(Math.pow(Math.abs(p),r)+Math.pow(Math.abs(q),r),1/r)
 export const OF_LIFE=.47 // what a real ridge measures, in millimeters: a drawn one stands as much higher as it is wider
-function drawn(p,id,K,pattern,rings,identity,extra){
+function drawn(p,id,K,pattern,rings,identity,extra,rounded,alternate){
+ if(alternate)alternate.fill(127.5)
  const TW=(W-1)*K,TH=(H-1)*K,out=new Float32Array(TW*TH),random=identity?stream(identity,id,extra):null,vary=(lo,hi)=>lo+(hi-lo)*(random?random():.5),dice=stream(identity+1,id,extra+7)
  const hand=(id<5?1:-1)*(pattern==='reverse'?-1:1),kind=pattern==='auto'?([1,4,7,8].includes(id)?'loop':'whorl'):pattern==='reverse'?'loop':pattern
  // The pad, from just past the last fold to where the end turns over.
@@ -585,9 +624,24 @@ function drawn(p,id,K,pattern,rings,identity,extra){
   if(kind==='whorl')turns=Math.hypot(a,b*long)/pitch-hand*Math.atan2(b*long,a)/TAU       // one line that winds outward
   else if(kind==='arch')turns=(b-tall*Math.exp(-((a/(.55*ax))**2))+.35*tall)/pitch
   else{const along=Math.max(0,a*dx+b*dy);turns=Math.hypot(a-along*dx,b-along*dy)/pitch+start} // round the end of a line that leaves to one side
-  turns+=.12*sway(X,Y)+.014*shake(X,Y);for(const [bx,by,way] of breaks)turns+=way*Math.atan2(Y-by,X-bx)/TAU
-  const v=Math.cos(TAU*turns)+.15*swell(X,Y),edge=(1-ramp(.72,1,far+.06*sway(X,Y)))*(1-.3*ramp(.2,1.6,fade(X,Y)))
-  out[y*TW+x]=127.5+119*edge*Math.max(-1,Math.min(1,Math.tanh(1.5*v)/Math.tanh(1.5)))
+  turns+=.12*sway(X,Y)+.014*shake(X,Y)
+  // The spiral and each split wind through a full turn about one point.
+  // Ease relief down within a third of a line there so its normal stays finite.
+  let near=kind==='whorl'?a*a+b*b*long*long:Infinity
+  for(const [bx,by,way] of breaks){
+   const dx=X-bx,dy=Y-by
+   turns+=way*Math.atan2(dy,dx)/TAU
+   if(rounded||alternate)near=Math.min(near,dx*dx+dy*dy)
+  }
+  const u=rounded||alternate?Math.min(1,Math.sqrt(near)/(.34*pitch)):1,tip=u*(2-u)
+  const wave=Math.cos(TAU*turns),width=.15*swell(X,Y),edge=(1-ramp(.72,1,far+.06*sway(X,Y)))*(1-.3*ramp(.2,1.6,fade(X,Y)))
+  // Width varies along a line. Moving its zero this way keeps the same boundaries
+  // in both looks. The rounded wave reaches +/-1 at a point, never a plateau.
+  // Six unit waves divided by sqrt(3) keep |width| below .52.
+  const round=tip*(wave+width)/(1+wave*width)
+  const flat=!rounded||alternate?Math.max(-1,Math.min(1,Math.tanh(1.5*(wave+width))/Math.tanh(1.5))):0
+  out[y*TW+x]=127.5+119*edge*(rounded?round:flat)
+  if(alternate)alternate[y*TW+x]=127.5+119*edge*(rounded?flat:round)
  }
  return {pixels:out,field:null,info:{digit:p.d,side:id<5?'left':'right',family:kind,pitch,pores:0,p10:pitch,median:pitch,p90:pitch,signature:kind+rings}}
 }
@@ -631,12 +685,17 @@ export function grow(texture,field){
   let pattern=field.profile.patterns?.[index]??'auto'
   if(!['auto','loop','reverse','arch','whorl'].includes(pattern))throw RangeError('Unsupported fingerprint pattern')
   if(pattern==='auto'&&identity>0){pattern=pickPattern(identity,id,partNamed(field.profile.part).odds,extra);if(field.profile.rings&&pattern==='arch')pattern='whorl'} // drawn, an arch reads as wrinkles
-  const key=pattern+'/'+(p.flow?p.flow.ends+','+p.flow.wander:'')+'/'+(field.profile.rings??'')+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.lean,p.shaft,p.pads,p.knuckle,slope,...(p.heart?[p.heart]:[])].map(v=>v.toFixed(5)).join('/')
-  let item=cache.get(key)
+  const rounded=field.profile.rings&&field.profile.shape==='rounded'
+  const key=(rounded?'rounded/':'')+pattern+'/'+p.turn+'/'+p.coreDensity+'/'+(p.flow?p.flow.ends+','+p.flow.wander:'')+'/'+(field.profile.rings??'')+'/'+[spacing,identity,extra,K,id,p.R,p.len,p.lean,p.shaft,p.pads,p.knuckle,slope,...(p.heart?[p.heart]:[])].map(v=>v.toFixed(5)).join('/')
+  // A paired preview fills the second profile during this pass. Keep
+  // these short-lived tiles out of the worker's single-profile cache.
+  let item=field.alternate?null:cache.get(key)
   if(!item){
-   item=field.profile.rings?drawn(p,id,K,pattern,field.profile.rings,identity,extra):solve(p,id,slope,K,pattern,spacing,identity,null,extra)
-   if(cache.size>=30)cache.delete(cache.keys().next().value)
-   cache.set(key,item)
+   item=field.profile.rings?drawn(p,id,K,pattern,field.profile.rings,identity,extra,rounded,field.alternate):solve(p,id,slope,K,pattern,spacing,identity,null,extra)
+   if(!field.alternate){
+    if(cache.size>=30)cache.delete(cache.keys().next().value)
+    cache.set(key,item)
+   }
   }
   info.push({...item.info,digit:index});fields[slot]=item.field
   if(keys[slot]===key)continue

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {addCreases,digitCreases,STYLES,JOINTS,DEPTH} from '../../src/creases/index.js'
-import {jointGLSL,jointDeclGLSL,footJoints} from '../../src/creases/joints.js'
+import {jointGLSL,jointDeclGLSL,footJoints,handJoints} from '../../src/creases/joints.js'
+import {BufferGeometry,Float32BufferAttribute} from 'three'
 import {hand,bind,mesh,shader} from './fixture.mjs'
 
 const creases=addCreases(mesh(),{...bind(),layer:null})
@@ -27,6 +28,29 @@ test('the last fold lies short of its joint, some 7 mm on a finger and 2 on the 
   const chains=hand().landmarks.fingers,short=(j,f)=>dist(world(j),chains[f][2])-STYLES[j.style].lines[0][0]*j.size
   joints.filter(j=>j.style==='tip').forEach((j,i)=>{const mm=short(j,i+1);assert.ok(mm>5&&mm<9,`finger ${i+1}: ${mm}`)})
   const mm=short(joints.find(j=>j.style==='thumbtip'),0);assert.ok(mm>1&&mm<3.5,`thumb: ${mm}`)
+})
+
+test('the little finger folds just below its measured web, on either hand and at different widths',()=>{
+  for(const sign of [-1,1])for(const width of [.9,1,1.1])for(const mm of [1,.001]){
+    const point=(i,y)=>[sign*i*19*width*mm,y*mm,0]
+    const fingers=Array.from({length:5},(_,i)=>[0,36,56,74].map(y=>point(i,y)))
+    const marks={fingers,wrist:[0,-75*mm,0],normal:[0,0,1]}
+    const params={unitsPerMM:mm,landmarks:marks,palm:{forward:[0,1,0],length:1,width}}
+    const geo=new BufferGeometry(),p=[],n=[]
+    // The web between ring and pinky ends 18 mm along the finger.
+    for(let y=0;y<18;y+=1.5){p.push(...point(3.5,y+.5));n.push(0,0,1)}
+    geo.setAttribute('position',new Float32BufferAttribute(p,3))
+    geo.setAttribute('normal',new Float32BufferAttribute(n,3))
+    const roots=handJoints(geo,params).filter(j=>j.style==='base')
+    const little=roots.at(-1),ring=roots.at(-2)
+    assert.ok(little.hinge<18&&little.hinge>14)
+    assert.ok(Math.abs(dist(little.at,fingers[4][0])/mm-little.hinge)<1e-5)
+    assert.ok(ring.hinge>18&&ring.hinge<20)
+    const fallback=handJoints(geo,params,()=>false).filter(j=>j.style==='base')
+    assert.equal(fallback.at(-1).hinge,fallback.at(-2).hinge)
+    const explicit=digitCreases([{joints:fingers[4].slice(0,3),root:.6,webInset:.56}],{face:marks.normal,unitsPerMM:mm})
+    assert.ok(Math.abs(explicit[0].hinge-21.6)<1e-6)
+  }
 })
 
 test('creases sit on the joints they belong to',()=>{

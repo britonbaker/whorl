@@ -150,7 +150,7 @@ Then check:
 | --- | --- |
 | `age` | years, 1 to 120 |
 | `print` | an ID like `'W-7K3FQ2M9'`, a whole number, or `printFor(name)` |
-| `style` | `'real'`, or `'stylized'` for fewer, bolder ridges and no pores. Stylized is the default on `MeshToonMaterial` |
+| `style` | `'real'`, `'studio'` for the film finish on smooth palms (set `creases.palmDepth` from 0 to 2 for separate palm relief), or `'stylized'` for fewer, bolder ridges and no pores. Stylized is the default on `MeshToonMaterial` |
 | `side` | `'left'` or `'right'`, for one hand only |
 | `color`, `palm` | color of the back of the hand, and of the palm |
 | `landmarks` | for a mesh without bones |

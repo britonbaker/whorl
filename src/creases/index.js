@@ -39,7 +39,7 @@ export const FOLDS=2.9
 // the folds. Everything Whorl has no slot for is drawn by this package's
 // own shader hook either way.
 export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,landmarks,include,plates=true,
-  layer,depth=DEPTH,folds=FOLDS,fine,seed=0,rare=false,size,joints=true,styles,knuckles=true,tone=0,shade=.4,carved='auto',carvedDepth=CARVED_DEPTH}={}){
+  layer,depth=DEPTH,palmDepth=depth,makePalm=palmCreases,folds=FOLDS,fine,seed=0,rare=false,size,joints=true,styles,knuckles=true,tone=0,shade=.4,carved='auto',carvedDepth=CARVED_DEPTH}={}){
   const {geometry:g,material:m}=mesh
   if(!g?.attributes.position||!m?.isMeshStandardMaterial||g.hasAttribute('creaseRest'))
     throw Error('Use a Three.js mesh with a Standard or Physical material that has no creases yet')
@@ -54,6 +54,7 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
   }
   host(whorl)
   if(!Number.isFinite(depth)||depth<0||depth>2)throw RangeError('depth must be between zero and two')
+  if(!Number.isFinite(palmDepth)||palmDepth<0||palmDepth>2)throw RangeError('palmDepth must be between zero and two')
   if(!Number.isFinite(folds)||folds<0||folds>10)throw RangeError('folds must be between zero and ten')
   if(!(tone>=0&&tone<=1)||!(shade>=0&&shade<=1))throw RangeError('tone and shade must be between zero and one')
   if(carved!=='auto'&&typeof carved!=='boolean')throw TypeError("carved is 'auto', true or false")
@@ -112,7 +113,7 @@ export function addCreases(mesh,{whorl=null,hand=whorl?.hand,side,unitsPerMM,lan
     if(!palmar||palmCarved>=PALM_CARVED)return null
     const tile=host?.palm?.size,n=size??Math.min(2048,Math.max(512,tile||1024))
     // A map larger than the tile is shrunk on the way in, which steepens it.
-    return palmCreases({side:hand.side,width:hand.palm.width,length:hand.palm.length,depth,seed,rare,
+    return makePalm({side:hand.side,width:hand.palm.width,length:hand.palm.length,depth:palmDepth,seed,rare,
       fine:fine??(host?1:.4),size:n,...(host?{slope:HOST_SLOPE*Math.min(1,(tile||n)/n)}:{})})
   }
   // Whorl draws the palm relief when it is there. Otherwise this hook does.

@@ -50,6 +50,12 @@ test('an earlier shader hook still runs and the program key changes',async t=>{
   assert.equal(shader.uniforms.ridgePalm.value.image.width,197)
   assert(shader.fragmentShader.indexOf('vec3 ridgePalmCell')<shader.fragmentShader.indexOf('#include <normal_fragment_maps>'))
   assert(shader.fragmentShader.indexOf('ridgeAtlas,uv')<shader.fragmentShader.indexOf('#include <lights_physical_fragment>'))
+  // The atlas contains both the dimple and its lip. A second pigment or
+  // gloss mask would leave fixed dots when the key moves to the other side.
+  const ridge=shader.fragmentShader.split('float pore=macroPad*texel.g;')[1]
+  assert.ok(ridge,'missing pore mask')
+  assert.match(ridge,/roughnessFactor=.*\bpore\b/)
+  assert.doesNotMatch(ridge,/(?:diffuseColor\.rgb|whorlDull|glaze)[^;\n]*[=][^;\n]*(?:\bpore\b|texel\.g)/)
 })
 
 test('a second bind on the same material gets a new program key',async t=>{
@@ -189,6 +195,11 @@ test('a print ID sets the seed, spacing and patterns, and comes back on the hand
   // An option given outright wins over the ID.
   assert.equal((await bind({print:'W-0421-s115',printSeed:9})).print,'W-0009-s115')
   await assert.rejects(bind({print:'fingerprint'}),RangeError)
+  const custom=await bind({print:'W-0421',flow:{coreDensity:1.22}})
+  assert.equal(custom.print,'W-0421')
+  assert.equal(log.field.profile.flow.coreDensity,1.22)
+  for(const coreDensity of [.99,1.31,NaN,'1.2',Infinity])
+    await assert.rejects(bind({flow:{coreDensity}}),RangeError)
 })
 
 test('ridge spacing can be given by name, and the print ID records the number',async t=>{

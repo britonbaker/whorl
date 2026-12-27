@@ -49,11 +49,53 @@ export function packPalm(packed,width,layer){
 }
 
 const tileAt=(map,slot,row)=>{const wide=map.image.width,tile=wide/3;return (Math.floor(slot/3)*tile*8/7+row)*wide+slot%3*tile}
-function growAlone(map,{side,digits,profile}){
-  const info=grow(map,{side,digits,profile}),tile=map.image.width/3,high=tile*8/7,pixels=new map.image.data.constructor(tile*high)
+const shoulder=r=>r+.37*(r*r*(3-2*r)-r)
+// Only an interactive preview needs the other profile. Keep three bytes
+// per affected texel, including a one-texel rim for the slope. The palm,
+// folds, pore channel and areas outside the drawn pad are never swapped.
+function reliefPatch(data,tile,slot,pitch){
+  const high=data.length/tile,scale=.043*(pitch/OF_LIFE)
+  let left=tile,right=-1,top=high,bottom=-1
+  for(let y=0,i=0;y<high;y++)for(let x=0;x<tile;x++,i++)if(data[i]!==127.5){
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=y
+  }
+  if(right<left)return null
+  left=Math.max(0,left-1);right=Math.min(tile-1,right+1)
+  top=Math.max(0,top-1);bottom=Math.min(high-1,bottom+1)
+  const width=right-left+1,height=bottom-top+1,bytes=new Uint8Array(3*width*height)
+  // Round to float just as the full height field does before differencing.
+  const h=i=>Math.fround(scale*(shoulder((data[i]??127.5)/255)-.5))
+  for(let y=top,j=0;y<=bottom;y++)for(let x=left;x<=right;x++){
+    const i=y*tile+x
+    bytes[j++]=data[i]
+    bytes[j++]=encode(.5*(h(i+1)-h(i-1)))
+    bytes[j++]=encode(.5*(h(i+tile)-h(i-tile)))
+  }
+  return {left:left+slot%3*tile,top:top+Math.floor(slot/3)*high,width,height,bytes}
+}
+// Reversible swap. A second tap restores the previous map byte for byte.
+export function swapRelief(packed,stride,patches){
+  for(const patch of patches){
+    if(!patch)continue
+    const {left,top,width,height,bytes}=patch
+    for(let y=top,j=0;y<top+height;y++){
+      for(let i=4*(y*stride+left),end=i+4*width;i<end;i+=4){
+        const red=packed[i],blue=packed[i+2],alpha=packed[i+3]
+        packed[i]=bytes[j];packed[i+2]=bytes[j+1];packed[i+3]=bytes[j+2]
+        bytes[j++]=red;bytes[j++]=blue;bytes[j++]=alpha
+      }
+    }
+  }
+}
+function growAlone(map,{side,digits,profile,pairShapes}){
+  const tile=map.image.width/3,high=tile*8/7,pixels=new map.image.data.constructor(tile*high)
+  const alternate=pairShapes&&profile.rings?new Float32Array(tile*high):null
+  const info=grow(map,{side,digits,profile,alternate})
   const [[slot,at]]=Object.entries(map.userData.fields)
   for(let y=0;y<high;y++){const o=tileAt(map,+slot,y);pixels.set(map.image.data.subarray(o,o+tile),y*tile)}
-  return {slot:+slot,pixels,at,info:info[0]}
+  const result={slot:+slot,pixels,at,info:info[0]}
+  if(alternate)result.patch=reliefPatch(alternate,tile,+slot,info[0].pitch)
+  return result
 }
 function gather(map,grown){
   const tile=map.image.width/3,high=tile*8/7,fields=map.userData.fields={}
@@ -61,8 +103,8 @@ function gather(map,grown){
   return grown.map(g=>g.info)
 }
 
-// Pack a single hand. In the digit tiles RG holds relief and local grain
-// and BA the height gradient. The palm ridges travel as a separate field.
+// Pack a single hand. Digit R holds relief, BA its slope. At close-up
+// resolution G carries sweat openings. The palm has its own field.
 //
 // The digits owe nothing to each other and are most of the work. With
 // `alone` only the one digit given is grown; `grown` takes them back, in
@@ -81,11 +123,25 @@ export function prepare(field){
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     if(x>=col&&y>=row&&y<row+tile)continue
     const i=x+width*y,r=data[i]/255
-    const g=grain[((Math.floor(y/resolution)&511)*512)+(Math.floor(x/resolution)&511)]
-    const v=r+.37*(r*r*(3-2*r)-r)
+    // Interpolate at half texels. Repeating a sample in a 2x2 block
+    // leaves a staircase in both slopes when viewed at macro scale.
+    const gx=Math.floor(x/resolution)&511,gy=Math.floor(y/resolution)&511
+    let g=grain[gy*512+gx]
+    if(resolution===2){
+      const nx=(gx+(x&1))&511,ny=(gy+(y&1))&511
+      g=(g+grain[gy*512+nx]+grain[ny*512+gx]+grain[ny*512+nx])*.25
+    }
+    const v=shoulder(r)
     const drawn=taller.length?taller[3*Math.floor(y/(tile*8/7))+Math.floor(x/tile)]??1:0
     h[i]=drawn?.043*drawn*(v-.5):(.043+.018*(g/255-.5))*(v-.5)+.017*(g/255-.55)
-    packed[4*i]=data[i];packed[4*i+1]=g
+    packed[4*i]=data[i];packed[4*i+1]=resolution===2?0:g
+  }
+  if(resolution===2)for(const [slot,field] of Object.entries(map.userData.fields)){
+    if(!field?.openings)continue
+    for(const opening of field.openings){
+      const q=opening>>>8,j=Math.floor(q/tile),i=tileAt(map,+slot,j)+q%tile
+      packed[4*i+1]=opening&255
+    }
   }
   for(let i=width+1;i<h.length-width-1;i++){
     packed[4*i+2]=encode(.5*(h[i+1]-h[i-1]))

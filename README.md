@@ -39,6 +39,7 @@ await addWhorl(character, {print: 'W-7K3FQ2M9'})    // a person, by ID (whorl.pr
 await addWhorl(character, {print: printFor('ana')}) // or by name: a player, an extra in a crowd
 await addWhorl(character, {side: 'right'})          // one hand
 await addWhorl(character, {style: 'stylized'})      // a faint, wide print and soft folds, for drawn characters
+await addWhorl(character, {style: 'studio'})          // softer highlights, fine palm branches and warmer finger pads
 await addWhorl(character, {age: 78, skin: {freckles: .3}}) // in years: skin, ridges and folds together
 await addWhorl(character, {ridges: false})          // leave a layer out: here, palm lines and no prints
 await addWhorl(character, {ridges: {resolution: 2}}) // close-ups
@@ -82,6 +83,18 @@ const glb = await new GLTFExporter().parseAsync(character, {binary: true})
 ```
 
 [More on baking](docs/bake.md)
+
+### The Studio finish
+
+Use `style: 'studio'` on a hand with a smooth palm to get the finish shown in the [film editor](https://whorl.britonbaker.com/studio/). It works with the same print IDs and layer switches. The default style is still `'real'`. The shape, pose, lighting and camera come from your scene.
+
+```js
+const surface = await addWhorl(character, {
+  style: 'studio', print: 'W-0032', creases: { palmDepth: .25 }
+})
+```
+
+`palmDepth` controls the relief of generated palm lines independently of finger folds. It accepts 0 to 2. Whorl leaves a supplied crease map or a detected carved palm in place. For the [parametric SDF hand](https://www.npmjs.com/package/whorl-hand), use `createStudioHand` from `whorl-hand/studio` to fit the nails and solve the matching shape as well.
 
 ## What it costs
 

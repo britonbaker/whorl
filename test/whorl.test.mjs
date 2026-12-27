@@ -26,6 +26,30 @@ test('one call lays every layer, and takes them all off',async t=>{
   assert.deepEqual(log,[]);assert(h.ridges&&h.creases&&h.tone&&h.nails&&h.skin&&!h.skin.skipped);w.update(.016)
   w.dispose();clean(mesh,was);assert.equal(mesh.material.onBeforeCompile,hook)
 })
+test('studio generates one palm, keeps a custom map and restores the host',async t=>{
+  workers(t)
+  const mesh=hand(),host=mesh.material,was=[host.onBeforeCompile,host.roughness]
+  const set={...where,style:'studio',creases:{carved:false,size:512}}
+  const finish=await addWhorl(mesh,set),h=finish.hands[0],m=h.mesh.material
+  const sh={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader}
+  m.onBeforeCompile(sh)
+  assert.equal(m.roughness,.57)
+  assert.equal(sh.uniforms.filmTissue.value,.86)
+  assert.equal(sh.fragmentShader.split('uniform float filmTissue;').length,2)
+  const palm=h.creases.layer
+  assert.equal(palm.size,512)
+  assert.ok(palm.height.some(v=>v!==0))
+  finish.dispose()
+  assert.deepEqual([host.onBeforeCompile,host.roughness],was)
+  const own=await addWhorl(mesh,{...set,creases:{layer:palm}})
+  assert.equal(own.hands[0].creases.layer,palm)
+  assert.equal(own.hands[0].mesh.material.roughness,was[1])
+  own.dispose()
+  const bare=await addWhorl(mesh,{...set,creases:false,skin:false,nails:false})
+  assert.equal(bare.hands[0].creases,null)
+  bare.dispose()
+  await assert.rejects(addWhorl(mesh,{...set,creases:{palmDepth:NaN}}),/palmDepth/)
+})
 test('growth reaches every layer, and leaves the settings alone',async t=>{
   workers(t);const w=await addWhorl(hand(),{...where,skin:{freckles:.4}}),h=w.hands[0]
   for(const v of [.5,0,1]){w.growth=v;assert.deepEqual([w.growth,h.ridges.growth,h.creases.growth,h.skin.growth],[v,v,v,v]);assert.equal(h.skin.freckles,.4)}
@@ -42,6 +66,21 @@ test('a drawn print is a few wide lines, and a spacing asked for grows real ridg
   const bold=w=>{const s={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};w.hands[0].mesh.material.onBeforeCompile(s);return s.uniforms.ridgeBold.value}
   assert(bold(drawn)>0);assert(bold(old)>0);assert.equal(bold(grown),0);for(const w of [drawn,grown,old])w.dispose()
   await assert.rejects(addWhorl(hand(),{...where,ridges:{rings:2}}),/rings must be 3 to 14/)
+})
+test('stylized ridge shape reaches the worker and changes only the drawn relief',async t=>{
+  workers(t)
+  const print=async shape=>{
+    const w=await addWhorl(hand(),{...where,style:'stylized',ridges:{rings:8,shape}})
+    try{
+      const h=w.hands[0],s={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader}
+      h.mesh.material.onBeforeCompile(s)
+      return {id:h.ridges.print,pitch:s.uniforms.ridgeBold.value,atlas:s.uniforms.ridgeAtlas.value.image.data}
+    }finally{w.dispose()}
+  }
+  const a=await print('flat'),b=await print('rounded')
+  assert.equal(a.id,b.id);assert.equal(a.pitch,b.pitch);assert.ok(a.pitch>0)
+  assert.ok(a.atlas.some((v,i)=>i%4>=2&&v!==b.atlas[i]))
+  await assert.rejects(print('pointed'),/ridges.shape must be/)
 })
 test('a hand the skin cannot be laid on keeps the rest, and says why',async t=>{
   const log=workers(t,'no room'),w=await addWhorl(hand(),where),h=w.hands[0];assert.match(h.skin.skipped,/no room/);assert(h.ridges&&h.creases&&h.tone);assert.equal(log.length,1);w.growth=.5;w.growth=1;w.update();w.dispose()

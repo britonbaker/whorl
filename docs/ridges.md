@@ -89,9 +89,10 @@ vertices belong to it.
 | `smooth` | `1` | 0 to 1. How far the material's own normal-map detail is flattened under the prints. See below. |
 | `scatter` | `0.6` | 0 to 1. How far light under the skin softens the ridges in the diffuse light. See [Light through the ridges](#light-through-the-ridges). |
 | `height` | `1.25` | 0 to 1.5. How far the ridges stand out: 0 leaves none, .6 is worn. Can be changed later on the handle. |
-| `rings` | `0` | 3 to 14 draws the print instead of growing it, for drawn characters: that many wide lines from the middle of each fingertip to its edge, and the same wide lines, fainter, over the palm and the lower fingers. They waver, swell, split and stop the way real ones do. 0 grows real ridges. `style: 'stylized'` uses 12, drawn faint; `{rings: 6, height: 1, thickness: 1.2}` is bold. asking for a `ridgeSpacing` there grows them again. |
+| `rings` | `0` | 3 to 14 draws the print instead of growing it, for drawn characters: that many wide lines from the middle of each fingertip to its edge, and the same wide lines, fainter, over the palm and the lower fingers. They waver, swell, split and stop the way real ones do. 0 grows real ridges. `style: 'stylized'` uses 12, drawn faint; `{rings: 6, height: 1, thickness: 1.2}` is bold. Asking for a `ridgeSpacing` there grows them again. |
+| `shape` | `'flat'` | With stylized lines, `'flat'` keeps the original broad tops and bases. `'rounded'` curves both the crests and the dips on each fingertip. The line paths, count, print ID and palm stay the same. Use `{style: 'stylized', ridges: {shape: 'rounded'}}` with `addWhorl`. The setting has no effect on grown ridges. |
 | `thickness` | `2` | 0 to 3. A ridge is thicker skin, so seen straight on it is a little darker and warmer than the furrow beside it. 0 turns that off. |
-| `flow` | none | `{ends, wander}`, each 0 to 2, 1 as usual: how many ridges start or stop on a fingertip, and how much they stray. Not kept in the print ID, and seed 0 ignores it. |
+| `flow` | optional | `ends` and `wander` run from 0 to 2 and default to 1. They control endings and deviations on seeded prints. `coreDensity` runs from 1 to 1.3 and defaults to 1.15 for fingers. Save these options separately from the print ID. |
 | `landmarks`, `include` | | See above. |
 | `part` | automatic | `'hand'` or `'foot'` (experimental). Left out, it comes from the solver, or Whorl reads it from the landmarks. See [Other body parts](#other-body-parts). |
 | `solve` | `whorl-solve`, if found | The solver to use when there are no landmarks and no rig. |
@@ -99,12 +100,16 @@ vertices belong to it.
 
 ### Pores under the prints
 
-Most hand materials carry pores or fine noise in a normal map. Left alone,
-that detail cuts every ridge highlight into short dashes. Ridged skin has
-no other fine relief, so Whorl eases the shading normal back to the smooth
-surface wherever it draws ridges, and by the same amount: the detail
-returns as the ridges fade with distance. `smooth: 0` leaves the material's
-normals untouched.
+A strong normal map on the base material can break the highlights on a
+fingerprint into dashes. Whorl eases out that map where the ridges appear
+and brings it back as they fade with distance. Set `smooth: 0` to keep
+the original normals.
+
+At close range, both grown and drawn ridges have a small amount of grain.
+It follows the hand as it moves and fades when the camera pulls back.
+With the skin layer enabled, the palm and fine skin use the same coverage
+at the edge of a print. This keeps the skin visible where the palm turns
+toward the back of the hand.
 
 ### Light through the ridges
 
@@ -161,7 +166,7 @@ Only fingertips were tested, not palms.
 How far apart the ridges are is the first thing that makes a print read as
 the right size for its hand. `ridgeSpacing` takes a number or a name:
 
-| Name | Spacing | At the core of an index fingertip | For |
+| Name | Spacing | Nominal index pad pitch | For |
 | --- | --- | --- | --- |
 | `'child'` | 0.72 | about 0.29 mm | A young child. |
 | `'fine'` | 0.9 | about 0.36 mm | Smaller adult hands. |
@@ -169,8 +174,19 @@ the right size for its hand. `ridgeSpacing` takes a number or a name:
 | `'broad'` | 1.1 | about 0.44 mm | Larger adult hands. |
 | `'sized'` | 0.7 to 1.3 | follows the mesh | Scales with the fitted hand or foot, as real ridges do: a hand grows without adding ridges, so they widen with it. |
 
-Each digit and the palm keep their own pitch (a thumb's ridges are wider
-than a little finger's); the spacing scales them all together.
+Each digit and the palm keep their own pitch. The spacing scales them all together.
+
+For a hand, pass `ridges: { flow: { coreDensity: 1.15 } }` to `addWhorl` or
+`flow: { coreDensity: 1.15 }` to `addRidges`. A value of 1 removes the extra
+density. Larger values tighten the loop or whorl where it turns back and
+slightly open the band below it. This changes the flow before the solver
+settles. The final spacing depends on the pattern and the surface. Arches,
+toes and the simplified drawn rings keep their own spacing.
+
+The fingertip chart now curves past the visible tip toward the nail to avoid
+a pinch where the columns converge. This and the spacing adjustment can
+change the appearance of a saved ID. Keep the same solver version to
+reproduce an older print.
 
 Ridges are not one width all over a hand, and neither are these. They are
 closest near the nail, a quarter wider at the last joint, widest along the

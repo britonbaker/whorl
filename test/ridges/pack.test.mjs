@@ -47,13 +47,37 @@ test('digits grown one at a time make the same hand, to the byte',()=>{
   assert.deepEqual(prepare({...field,grown}),right)
 })
 
+test('close-up sweat openings follow the relief through the worker and stay off the palm',()=>{
+  const field=fit('right',2)
+  const grown=field.digits.map(d=>structuredClone(prepare({...field,digits:[d],rows:2,alone:true})))
+  const {packed,width,info}=prepare({...field,grown})
+  const tile=width/3, high=tile*8/7
+  let n=0
+  for(const {slot,at,pixels} of grown){
+    assert.ok(at.openings.length>info[slot].pores)
+    for(const value of at.openings){
+      const j=value>>>8
+      const x=slot%3*tile+j%tile,y=Math.floor(slot/3)*high+Math.floor(j/tile)
+      const k=4*(y*width+x)
+      assert.equal(packed[k+1], value&255)
+      assert.equal(packed[k],pixels[j])
+      n++
+    }
+  }
+  let visible=0
+  for(let i=1;i<packed.length;i+=4)if(packed[i])visible++
+  assert.equal(visible,n)
+  assert.deepEqual(prepare(field).packed,packed)
+})
+
 test('maps are deterministic and differ between hands',()=>{
   // The first commit of this repository proved the digit tiles byte-identical
   // to the Humanoit papillary source. They have since changed only where
   // ridge endings are tapered, and since then where each ending is drawn
   // with its own exact field. The thumb's tile also reaches further down.
   // In 0.7.1 the ridges were spaced evenly and a loop's ridges nested.
-  // These hashes lock the current output.
+  // The cap now carries its seam beyond the nail and the flow is
+  // tighter at the centre of each loop and whorl. Lock this output.
   assert.equal(right.width,1680)
   assert.equal(right.height,1280)
   assert.equal(right.info.length,5)
@@ -63,7 +87,7 @@ test('maps are deterministic and differ between hands',()=>{
   assert.deepEqual(right.info.map(i=>i.family),['loop','loop','whorl','arch','loop'])
   assert.deepEqual(right.info.map(i=>i.signature),SNAPSHOT)
 })
-const SNAPSHOT=['fb109043','f5459066','4d344b01','dc3a45e7','59273d6c']
+const SNAPSHOT=['2b337cd1','c7540f2c','a436456b','e5703e47','e66d0b14']
 
 test('every digit carries ridge slopes at the expected pitch',()=>{
   const tile=right.width/3,th=tile*8/7

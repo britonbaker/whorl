@@ -40,3 +40,48 @@ test('baking says what it needs, and leaves the hand as it was',async t=>{
   await assert.rejects(w.bake({isWebGLRenderer:true,capabilities:{maxTextureSize:4096}},{size:8192}),/no more than 4096/);assert.deepEqual([mesh.geometry,mesh.material],was);w.dispose()
   const drawn=await addWhorl(new Mesh(sheet(),new MeshToonMaterial()),where);await assert.rejects(drawn.bake({isWebGLRenderer:true,capabilities:{maxTextureSize:4096}}),/toon/);drawn.dispose()
 })
+
+test('pose updates skip only the baked hand, and undo cannot cancel a later bake',async t=>{
+  // Exercise the real bake/undo lifecycle. Substitute the UV worker and
+  // WebGL readback so the test also runs on a machine without a GPU.
+  workers(t)
+  const mesh=new Mesh(sheet(),new MeshStandardMaterial()),live=[mesh.geometry,mesh.material]
+  const w=await addWhorl(mesh,where),hand=w.hands[0]
+  t.after(()=>w.dispose())
+  const canvas=globalThis.OffscreenCanvas,image=globalThis.ImageData
+  t.after(()=>{
+    if(canvas===undefined)delete globalThis.OffscreenCanvas;else globalThis.OffscreenCanvas=canvas
+    if(image===undefined)delete globalThis.ImageData;else globalThis.ImageData=image
+  })
+  globalThis.OffscreenCanvas=class{getContext(){return {putImageData(){}}}}
+  globalThis.ImageData=class{}
+  globalThis.Worker=class{
+    postMessage({position,index}){
+      const count=position.length/3,from=Uint32Array.from({length:count},(_,i)=>count-1-i)
+      const data={from,index:index.map(i=>from[i]),uv:new Float32Array(count*2),perMM:.01}
+      queueMicrotask(()=>this.onmessage({data}))
+    }
+    terminate(){}
+  }
+  const r={isWebGLRenderer:true,capabilities:{maxTextureSize:512,getMaxAnisotropy:()=>1},
+    getRenderTarget(){},getActiveCubeFace(){},getActiveMipmapLevel(){},getClearColor:c=>c,getClearAlpha(){},
+    setClearColor(){},setRenderTarget(){},compileAsync(){},render(){},readRenderTargetPixelsAsync(){}}
+  let probes=0,second=0
+  const original=hand.creases.update
+  hand.creases.update=()=>{probes++}
+  t.after(()=>{hand.creases.update=original})
+  // A second live hand in the same object should continue to animate.
+  const other={creases:{update(){second++}},dispose(){}}
+  w.update();assert.equal(probes,1)
+  const a=await w.bake(r,{size:512})
+  assert.equal(hand.baked,true);assert.notEqual(mesh.geometry,live[0])
+  w.hands.push(other);w.update();w.hands.pop()
+  assert.deepEqual([probes,second],[1,1])
+  a.undo();assert.equal(hand.baked,false);assert.equal(mesh.geometry,live[0])
+  w.update();assert.equal(probes,2)
+  const b=await w.bake(r,{size:512}),current=mesh.geometry
+  a.undo();assert.equal(mesh.geometry,current);assert.equal(hand.baked,true)
+  w.update();assert.equal(probes,2)
+  b.undo();assert.equal(mesh.geometry,live[0]);assert.equal(mesh.material,live[1])
+  w.update();assert.equal(probes,3)
+})
