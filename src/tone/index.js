@@ -199,7 +199,7 @@ export function addTone(mesh,{whorl,color,palm:chosen,contrast=1,creases=1,blood
     check('contrast',scale)
     if(next!=null)m.color.set(next)
     contrast=scale;chosen=own;back=m.color.toArray()
-    // A palm colour of your own, for skin that is not a person's.
+    // An explicit colour takes precedence until the caller resets it to null.
     const palm=palmNow=chosen!=null?new Color(chosen).toArray():palmColor(back,contrast)
     gain.value.fromArray(palm.map((v,i)=>Math.log(v/Math.max(back[i],1e-4))))
     // How pigmented the hand is, from none to deep. All that pigment does,

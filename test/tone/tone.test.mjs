@@ -2,11 +2,45 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BoxGeometry,Color,Mesh,MeshStandardMaterial,PlaneGeometry} from 'three'
 import {addTone,edgeDistance,palmLightness,lightness,palmThinning,thin,nailColor} from '../../src/tone/index.js'
-import {FIT} from '../../src/tone/model.js'
+import {FIT,palmColor} from '../../src/tone/model.js'
 const lin=h=>new Color(h).toArray()
+const hex=c=>'#'+new Color(...c).getHexString()
 test('the fit is the published pairs',()=>assert.ok(Math.abs(FIT.base-46.506)<.01&&Math.abs(FIT.slope-.2621)<.001))
 test('a dark hand has a clearly paler palm, a light hand does not',()=>{
-  assert.ok(palmLightness(35)-35>18);assert.equal(palmLightness(75),75);assert.equal(palmThinning(lin('#f0c6ad')),0)
+  assert.ok(Math.abs(palmLightness(35)-51.76)<.02);assert.equal(palmLightness(75),75);assert.equal(palmThinning(lin('#f0c6ad')),0)
+})
+test('the warmer palm follows the back in the package and in the sun on the site',()=>{
+  for(const [back,palm] of [['#33201a','#746253'],['#432a1f','#796554'],['#5a3626','#7f6956'],['#dcab8d','#dcab8d']]){
+    for(const pull of [.62,.85])assert.equal(hex(palmColor(lin(back),1,pull)),palm)
+  }
+  assert.equal(hex(palmColor(lin('#a06a48'))),'#b3866b')
+  assert.equal(hex(nailColor(lin('#5a3626'))),'#916050')
+  assert.equal(hex(nailColor(lin('#dcab8d'))),'#de9c89')
+})
+test('smooth changes of skin lightness and palm contrast across the correction',()=>{
+  for(let i=1;i<=850;i++){
+    const L=i/10,d=palmLightness(L)-palmLightness(L-.1)
+    assert.ok(d>=0&&d<=.101,L)
+    if(L>=44)assert.equal(palmLightness(L),Math.max(L,FIT.base+L*FIT.slope))
+  }
+  for(const h of ['#432a1f','#5a3626','#74462f','#a06a48','#dcab8d']){
+    const back=lin(h),L=lightness(back)
+    assert.deepEqual(palmColor(back,0),back)
+    for(const scale of [.25,.5,1,1.5,2]){
+      const palm=palmColor(back,scale)
+      assert.ok(Math.abs(lightness(palm)-(L+scale*(palmLightness(L)-L)))<.01,h)
+    }
+  }
+})
+test('explicit palm colors survive retinting and null restores the automatic tone',()=>{
+  const mesh=new Mesh(new PlaneGeometry(),new MeshStandardMaterial())
+  const t=addTone(mesh,{color:'#5a3626',volar:[1,1,1,1]})
+  assert.equal(t.palm,'#7f6956')
+  t.set(null,1,'#947a71');t.set('#74462f')
+  assert.equal(t.palm,'#947a71')
+  t.set('#5a3626',1,null);assert.equal(t.palm,'#7f6956')
+  t.set(null,0);assert.equal(t.palm,t.back)
+  t.dispose()
 })
 test('the palm reaches the measured lightness, in the hue of a real palm',()=>{
   for(const hex of ['#3a231b','#5a3827','#7f4d36']){

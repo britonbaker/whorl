@@ -21,8 +21,8 @@ tone.dispose()
 | --- | --- | --- |
 | `whorl` | none | The handle from `addRidges`. Friction ridges grow on the same skin that is pale, so its fit says where the palm side is. |
 | `color` | the material's | Colour of the back of the hand. |
-| `contrast` | `1` | 0 is one flat colour, 1 the measured average, up to 2. |
-| `palm` | worked out | A palm colour of your own, for skin that is not a person's. `tone.set(back, contrast, palm)` changes it later. |
+| `contrast` | `1` | Scales the difference in lightness. 0 uses the back colour, 1 uses the estimate, 2 doubles the difference. |
+| `palm` | worked out | Choose the palm colour directly. Change it with `tone.set(back, contrast, palm)`. Pass `null` as the third argument to return to the estimate. |
 | `creases` | `1` | How much pigment gathers in the folds. Needs Whorl, which says where they are. |
 | `blood` | `1` | How red the fingertips and pads are. |
 | `seed` | `0` | Moves the uneven patches about. |
@@ -41,20 +41,31 @@ hand is. On light skin the folds are a little darker and warmer instead.
 A light palm is as light as the back but a little pinker, most of all on the
 fingertips and pads.
 
-How light the palm is comes from two fitted numbers: palm L* = 46.5 +
-0.262 x L* of the skin elsewhere, never darker than that skin. It is a
-least squares fit to 15 people, Table 1 of
-[J. Biomed. Opt. 27(3) 036002](https://pmc.ncbi.nlm.nih.gov/articles/PMC8942554/).
+The starting estimate for palm lightness is 46.5 + 0.262 × the lightness
+of the back of the hand in CIELAB L*. It comes from a least squares fit to
+15 pairs of palm and inner forearm measurements in [Phan et al., Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC8942554/).
+The palm stays at least as light as the back.
+
+That study's darkest forearm was 36.74 L*. At lower lightness the original
+estimate made some palms look too pink and pale. We checked the demo hand
+against paired measurements in the [International Skin Spectra Archive](https://www.nature.com/articles/s41597-025-04857-5).
+For 13 subjects whose hand backs were within 4 L* of the demo colour,
+the median palm measured 43.7 L*. We chose a warmer base swatch at 46 L*.
+With variation from the skin shader, the centre of the unlit demo palm
+measured about 44.6 L*. The adjustment fades out smoothly by 44 L* on the back.
+
+With `color: '#5a3626'`, normal contrast now gives `palm: '#7f6956'`.
+You can use an explicit palm colour to keep the same result across versions.
 
 ## Limits
 
 - 15 people is few. Resampling them puts the slope anywhere from 0.07 to 0.46.
 - They were measured on the inner forearm, not the back of the hand, which
   sees more sun and is usually darker.
-- Hues, creases and knuckles on dark skin were matched by eye to photographs of six dark hands. No published measurements of palm color were found.
-- Only lightness was measured in people. The hues, the crease colour and the
-  red of the fingertips are set by eye. Where the palm turns brown was matched by
-  eye to photographs of five dark-skinned hands.
+- The darker preset uses a small reference sample. People with similar skin
+  on the backs of their hands can have quite different palms.
+- The colour of the creases, the red of the fingertips and the position of
+  the transition at the wrist were matched by eye to photographs.
 - The pink of light palms was set from three photographs of palms and one of a
   palm beside its wrist, not from measurements of people.
 - Albedo is treated as if it were the measured skin colour.

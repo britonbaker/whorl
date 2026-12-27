@@ -126,7 +126,7 @@ ends or splits, as on real skin.
 - Phones have not been tested.
 - Every print is made up. There is no way to load a real one, and please don't use Whorl to pass for someone or to get past a scanner.
 - A new version can change what an ID looks like. Fix the version if a character's prints must stay the same.
-- How light a palm gets comes from measurements of 15 people. Its hue is set by eye. Pass `palm: '#...'` to choose your own.
+- The [palm color model](docs/tone.md) estimates a starting point from the back of the hand. Real palms vary. Pass `palm: '#...'` to choose your own.
 
 Tried on the Mixamo characters that come with the Three.js examples,
 [GNM Body](https://github.com/google/GNM) by Google,
